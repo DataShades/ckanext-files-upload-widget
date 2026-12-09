@@ -145,6 +145,10 @@
                     title: result.name,
                     message: _("File has been uploaded."),
                 });
+
+                if (this.state.single) {
+                    this._finishSingle();
+                }
             },
 
             /**

@@ -17,6 +17,11 @@
          */
         constructor({ maxFiles = 0 } = {}) {
             this.maxFiles = Number(maxFiles) || Infinity;
+            /**
+             * A field for a single file: a new file replaces the current one
+             * instead of hitting the limit.
+             */
+            this.single = this.maxFiles === 1;
             /** @type {Object[]} - selected files, in the display order */
             this.items = [];
             /**
@@ -34,6 +39,11 @@
 
         /** Number of files that can still be added to the field. */
         slotsLeft() {
+            if (this.single) {
+                // the current file can be replaced, unless it's being uploaded
+                return this.items.some((item) => item.uploading) ? 0 : 1;
+            }
+
             return Math.max(
                 this.maxFiles - this.items.length - this.restoring.size,
                 0
@@ -149,6 +159,21 @@
             });
 
             return item;
+        }
+
+        /**
+         * Remove everything that is selected, including the IDs that are
+         * still being restored. Items that are being uploaded stay.
+         *
+         * @returns {Object[]} - removed items
+         */
+        clear() {
+            const removed = this.items.filter((item) => !item.uploading);
+
+            this.items = this.items.filter((item) => !removed.includes(item));
+            this.restoring.clear();
+
+            return removed;
         }
 
         /** Items that are not saved into the field value */

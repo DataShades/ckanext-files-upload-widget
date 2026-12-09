@@ -113,6 +113,14 @@
             },
 
             _onMediaFileCheck: function (e) {
+                // a single file: choosing another one moves the choice
+                if (this.state.single && e.target.checked) {
+                    this.el
+                        .find(`${this.const.mediaFileItem} input:checked`)
+                        .not(e.target)
+                        .prop("checked", false);
+                }
+
                 if (this._countSelectedMediaFiles() > this.state.slotsLeft()) {
                     $(e.target).prop("checked", false);
 
@@ -141,15 +149,17 @@
 
                 selectedFiles.each((_i, element) => {
                     const fileItem = $(element).closest("li");
-
-                    this._addFileItem({
+                    const item = {
                         id: fileItem.attr(this.const.attrFileId),
                         name: fileItem.attr(this.const.attrFileName),
                         size: fileItem.attr(this.const.attrFileSize),
                         type: TYPE.media,
                         uploaded: true,
                         contentType: fileItem.attr(this.const.attrContentType),
-                    });
+                    };
+
+                    this._replaceCurrentFile(item);
+                    this._addFileItem(item);
                 });
 
                 selectedFiles.prop("checked", false);
@@ -160,7 +170,12 @@
 
                 this._updateFileIdsInput();
                 this._toggleSelectedFilesButton();
-                this._openSelectionWindow();
+
+                if (this.state.single) {
+                    this._finishSingle();
+                } else {
+                    this._openSelectionWindow();
+                }
             },
 
             _onCancelMediaFileSelect: function (e) {

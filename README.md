@@ -128,7 +128,7 @@ Passed via `form_attrs` as `data-module-*` attributes.
 
 | Option | Attribute | Default | Description |
 | :--- | :--- | :--- | :--- |
-| **maxFiles** | `data-module-max-files` | `0` | Maximum number of files in the field. `0` means unlimited. |
+| **maxFiles** | `data-module-max-files` | `0` | Maximum number of files in the field. `0` means unlimited. `1` turns on the single-file mode: a new file replaces the current one and is uploaded right away, with no list to confirm. |
 | **maxSize** | `data-module-max-size` | `0` | Maximum size of a file, in bytes. `0` means no limit. Checked in the browser and shown under the drop zone; the storage still enforces its own limit. |
 | **disableUrl** | `data-module-disable-url` | `false` | Hide the URL import. |
 | **disableMedia** | `data-module-disable-media` | `false` | Hide the media gallery (and skip loading the list of files). |

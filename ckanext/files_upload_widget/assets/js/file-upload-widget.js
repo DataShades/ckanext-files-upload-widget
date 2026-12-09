@@ -127,6 +127,7 @@
                 }
 
                 this.state = new Selection({ maxFiles: this.options.maxFiles });
+                this.el.toggleClass("fuw-single", this.state.single);
                 this.api = new Api(this.sandbox.client, {
                     downloadPath: this.options.fileDownloadPath,
                 });

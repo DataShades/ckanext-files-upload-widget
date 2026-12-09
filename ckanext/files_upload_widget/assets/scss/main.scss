@@ -345,6 +345,11 @@
         display: none !important;
     }
 
+    // a single file is uploaded right away, there is nothing to confirm
+    &.fuw-single .modal-footer--selected {
+        display: none;
+    }
+
     .modal {
         .modal-content {
             border: 0;

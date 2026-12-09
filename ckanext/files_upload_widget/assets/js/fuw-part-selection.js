@@ -193,6 +193,8 @@
              * @returns {Boolean} - whether the item was added
              */
             _registerItem: function (item) {
+                this._replaceCurrentFile(item);
+
                 if (!this._addFileItem(item)) {
                     this._revokePreview(item);
 
@@ -205,7 +207,31 @@
                 this._toggleSelectedFilesButton();
                 this._openSelectionWindow();
 
+                // a single file doesn't need a review: upload it right away
+                if (this.state.single) {
+                    this._uploadFile(item.id);
+                }
+
                 return true;
+            },
+
+            /**
+             * Single file mode: the new item takes the place of the current one.
+             * Nothing is touched if the item is a duplicate and will be rejected.
+             *
+             * @param {Object} item - Selection item that is going to be added
+             */
+            _replaceCurrentFile: function (item) {
+                if (!this.state.single || this.state.isDuplicate(item)) {
+                    return;
+                }
+
+                this.state.clear().forEach((removed) => {
+                    this._revokePreview(removed);
+                    this._getFileItemById(removed.id).remove();
+                });
+
+                this._updateFileIdsInput();
             },
 
             /**
@@ -346,6 +372,11 @@
                 ids.forEach((fileId) => {
                     this.api.showFile(fileId).then(
                         (file) => {
+                            // replaced by a new file while it was loading
+                            if (!this.state.restoring.has(String(fileId))) {
+                                return;
+                            }
+
                             this.state.finishRestore(fileId);
 
                             this._addFileItem({

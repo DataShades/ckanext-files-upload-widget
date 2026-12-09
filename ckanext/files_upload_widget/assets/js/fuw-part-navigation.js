@@ -98,6 +98,26 @@
                 this._focusCurrentWindow();
             },
 
+            /**
+             * Single file mode: the file is in place, so go back to the main
+             * window and close the modal.
+             */
+            _finishSingle: function () {
+                this._onCloseSelectedFiles();
+
+                const modal = this.modalEl;
+                const instance =
+                    window.bootstrap &&
+                    window.bootstrap.Modal &&
+                    window.bootstrap.Modal.getInstance(modal.get(0));
+
+                if (instance) {
+                    instance.hide();
+                } else if ($.fn.modal) {
+                    modal.modal("hide");
+                }
+            },
+
             _toggleFileSelectionWindow: function (flag) {
                 this._toggleSelectionWindow(flag);
 

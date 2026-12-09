@@ -101,3 +101,21 @@ test("isAccepted follows the HTML accept syntax", () => {
     assert.ok(ok("application/pdf", f("x", "application/pdf")));
     assert.ok(!ok("application/pdf", f("x", "application/zip")));
 });
+
+test("single mode always has a free slot, unless the file is being uploaded", () => {
+    const s = new Selection({ maxFiles: 1 });
+    assert.strictEqual(s.single, true);
+    s.add({ id: "a", name: "a" });
+    assert.strictEqual(s.slotsLeft(), 1);
+    s.setUploading("a", true);
+    assert.strictEqual(s.slotsLeft(), 0);
+    assert.strictEqual(new Selection({ maxFiles: 2 }).single, false);
+});
+
+test("clear() drops everything but the files that are being uploaded", () => {
+    const s = new Selection({ maxFiles: 1 });
+    s.startRestore(["x"]);
+    s.add({ id: "a", name: "a" });
+    assert.deepStrictEqual(s.clear().map((i) => i.id), ["a"]);
+    assert.strictEqual(s.restoring.size, 0);
+});

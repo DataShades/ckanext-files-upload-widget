@@ -552,3 +552,98 @@ test("messages with values work with the formatting of CKAN", async () => {
     w.mod._showLimitError();
     assert.ok(w.toasts.some((t) => /maximum number of files \(1\)/.test(t.message)));
 });
+
+// ---- single file mode (maxFiles: 1) ----------------------------------
+
+const finish = (w, file, id, name = "x") =>
+    w.adapters[0].dispatchEvent(
+        new CustomEvent("finish", {
+            detail: { file, result: { id, name, size: 5, content_type: "text/plain" } },
+        })
+    );
+
+test("single file: a selected file is uploaded right away", async () => {
+    const w = await setup({ options: { maxFiles: 1 } });
+    assert.ok(w.root.hasClass("fuw-single"));
+
+    w.mod._addLocalFiles([w.makeFile("a.txt")]);
+
+    assert.strictEqual(w.adapters[0].uploads.length, 1);
+    assert.strictEqual(w.mod.state.items[0].uploading, true);
+});
+
+test("single file: a new file replaces the saved one", async () => {
+    const w = await setup({ options: { maxFiles: 1 } });
+    w.mod._addLocalFiles([w.makeFile("a.txt")]);
+    finish(w, w.adapters[0].uploads[0], "real-1");
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-1");
+
+    w.mod._addLocalFiles([w.makeFile("b.txt")]);
+
+    assert.deepStrictEqual(names(w), ["b.txt"]);
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "");
+
+    finish(w, w.adapters[0].uploads[1], "real-2");
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-2");
+    assert.ok(!w.toasts.some((t) => /maximum number/.test(t.message)));
+});
+
+test("single file: a duplicate doesn't remove the current file", async () => {
+    const w = await setup({ options: { maxFiles: 1 } });
+    const file = w.makeFile("a.txt");
+    w.mod._addLocalFiles([file]);
+    finish(w, w.adapters[0].uploads[0], "real-1");
+
+    w.mod._registerItem({ id: "real-1", name: "a.txt", size: 5, type: "media", uploaded: true });
+
+    assert.deepStrictEqual(names(w), ["a.txt"]);
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-1");
+});
+
+test("single file: a file from the gallery replaces the current one", async () => {
+    const w = await setup({ options: { maxFiles: 1 }, api: galleryApi(media(3)) });
+    w.mod._addLocalFiles([w.makeFile("a.txt")]);
+    finish(w, w.adapters[0].uploads[0], "real-1");
+
+    await openGallery(w);
+    const boxes = w.root.find(".files--file-item input");
+    boxes.eq(0).prop("checked", true).trigger("change");
+    boxes.eq(1).prop("checked", true).trigger("change");
+
+    // only the last choice stays
+    assert.strictEqual(w.root.find(".files--file-item input:checked").length, 1);
+
+    w.root.find(".fuw-media-select-btn").trigger("click");
+
+    assert.deepStrictEqual(names(w), ["file-1.txt"]);
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "id-1");
+    assert.ok(!w.root.find(".fuw-selected-files").is(":not(.hidden)"));
+});
+
+test("single file: the saved value is replaced by a new file", async () => {
+    const w = await setup({
+        options: { maxFiles: 1 },
+        value: "old",
+        api: () => ({ result: { id: "old", name: "old.txt", size: 5, content_type: "text/plain" } }),
+    });
+    assert.deepStrictEqual(names(w), ["old.txt"]);
+
+    w.mod._addLocalFiles([w.makeFile("new.txt")]);
+
+    assert.deepStrictEqual(names(w), ["new.txt"]);
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "");
+});
+
+test("single file: the value that is still loading doesn't come back", async () => {
+    // the response of the API is only read after the user has picked a file
+    const w = await setup({
+        options: { maxFiles: 1 },
+        value: "old",
+        api: () => ({ result: { id: "old", name: "old.txt", size: 5, content_type: "text/plain" } }),
+    });
+    w.mod.state.startRestore(["late"]);
+    w.mod._addLocalFiles([w.makeFile("new.txt")]);
+
+    assert.ok(!w.mod.state.restoring.has("late"));
+    assert.deepStrictEqual(names(w), ["new.txt"]);
+});

@@ -237,6 +237,8 @@ white-space:nowrap;
 width:1px
 }.file-upload-widget .hidden{
 display:none!important
+}.file-upload-widget.fuw-single .modal-footer--selected{
+display:none
 }.file-upload-widget .modal .modal-content{
 border:0;
 border-radius:1rem;
