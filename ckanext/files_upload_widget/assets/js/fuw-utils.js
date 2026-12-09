@@ -152,7 +152,73 @@
         return `fa ${match ? match[1] : "fa-file"}`;
     }
 
+    /**
+     * @param {String} text - pasted text
+     * @returns {String|null} - the URL, if the text is a single http(s) URL
+     */
+    function parseUrl(text) {
+        text = (text || "").trim();
+
+        if (!text || /\s/.test(text)) {
+            return null;
+        }
+
+        try {
+            const url = new URL(text);
+
+            return url.protocol === "http:" || url.protocol === "https:"
+                ? text
+                : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * Clipboard images are all called `image.png`. Give them a unique name.
+     *
+     * @param {String} contentType
+     * @param {Number} index - position among the pasted files
+     * @param {Date} [now]
+     * @returns {String}
+     */
+    function pastedFileName(contentType, index, now) {
+        const ext = ((contentType || "").split("/")[1] || "png")
+            .split(/[+;]/)[0]
+            .replace(/[^a-z0-9]/gi, "") || "png";
+        const stamp = (now || new Date())
+            .toISOString()
+            .replace(/[-:]/g, "")
+            .replace(/\..*$/, "")
+            .replace("T", "-");
+
+        return `pasted-${stamp}${index ? `-${index + 1}` : ""}.${ext}`;
+    }
+
+    /**
+     * Turn an error value of the API (string, list, nested object) into text.
+     *
+     * @param {*} value
+     * @returns {String}
+     */
+    function formatReason(value) {
+        if (Array.isArray(value)) {
+            return value.map(formatReason).join(", ");
+        }
+
+        if (value && typeof value === "object") {
+            return Object.entries(value)
+                .map(([k, v]) => `${k}: ${formatReason(v)}`)
+                .join("; ");
+        }
+
+        return String(value);
+    }
+
     ns.utils = {
+        formatReason,
+        parseUrl,
+        pastedFileName,
         generateUUID4,
         escapeHtml,
         escapeRegExp,

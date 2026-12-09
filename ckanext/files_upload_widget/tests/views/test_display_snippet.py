@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+import requests
 from bs4 import BeautifulSoup
 
 import ckan.plugins.toolkit as tk
@@ -68,8 +69,12 @@ class TestDisplaySnippet:
         assert not soup.select("img")
         assert soup.select_one(".fuw-files__preview i.fa-file-image") is not None
 
-    def test_file_imported_by_url(self, file_factory: Any):
+    def test_file_imported_by_url(self, file_factory: Any, monkeypatch: pytest.MonkeyPatch):
         """Verify an imported URL links to the URL itself and shows its host."""
+        # the link storage sends a HEAD request to analyze the URL: keep the test off the network
+        response = requests.Response()
+        response.status_code = 200
+        monkeypatch.setattr("requests.head", lambda *_a, **_kw: response)
         file = file_factory(storage="link", name=URL, upload=URL.encode())
 
         (item,) = render(file["id"]).select(".fuw-files__item")

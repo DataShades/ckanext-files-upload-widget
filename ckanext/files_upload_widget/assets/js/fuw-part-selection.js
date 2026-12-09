@@ -39,6 +39,69 @@
                 );
             },
 
+            /**
+             * Pasting into the modal: files and images from the clipboard are
+             * added as local files, a pasted URL is added as a URL item. Text
+             * pasted into an input stays in the input.
+             *
+             * @param {Event} e - jQuery paste event
+             */
+            _onPaste: function (e) {
+                const data = (e.originalEvent || e).clipboardData;
+
+                if (!data) {
+                    return;
+                }
+
+                const files = Array.from(data.files || []);
+
+                if (files.length) {
+                    e.preventDefault();
+
+                    if (this._isFileNumLimitReached(e)) {
+                        return;
+                    }
+
+                    // a copied file keeps its name, a screenshot doesn't have one
+                    this._addLocalFiles(
+                        files.map((file, i) =>
+                            file.name && !/^image\.\w+$/i.test(file.name)
+                                ? file
+                                : new File(
+                                      [file],
+                                      utils.pastedFileName(file.type, i),
+                                      { type: file.type }
+                                  )
+                        )
+                    );
+
+                    return;
+                }
+
+                if (this.options.disableUrl || $(e.target).is("input, textarea")) {
+                    return;
+                }
+
+                const url = utils.parseUrl(data.getData("text/plain"));
+
+                if (!url) {
+                    return;
+                }
+
+                e.preventDefault();
+
+                if (this._isFileNumLimitReached(e)) {
+                    return;
+                }
+
+                this._registerItem({
+                    id: generateUUID4(),
+                    name: url,
+                    size: 0,
+                    type: TYPE.url,
+                });
+            },
+
             _onFileSelected: function (e) {
                 this._addLocalFiles(Array.from(e.target.files || []));
 

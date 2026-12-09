@@ -160,7 +160,7 @@ async function setup({ options = {}, accept = "*", value = "", api, ckanToast: h
     };
 
     const instantiate = async (el, extra = {}) => {
-        const mod = factory($, (s) => s);
+        const mod = factory($, (s) => ({ fetch: () => s }), { _: (s) => s });
         mod.el = $(el);
         mod.sandbox = sandbox;
         mod.options = Object.assign({}, mod.options, { instanceId: "t1" }, options, extra);

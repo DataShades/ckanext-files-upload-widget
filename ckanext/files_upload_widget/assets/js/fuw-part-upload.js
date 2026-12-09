@@ -154,7 +154,7 @@
 
                 Object.entries(e.detail.reasons || {}).forEach(([key, value]) => {
                     if (!key.startsWith("__")) {
-                        notify.error({ message: `${key}: ${value}` });
+                        notify.error({ message: `${key}: ${utils.formatReason(value)}` });
                     }
                 });
 

@@ -322,3 +322,92 @@ test("widgets on one page keep separate state", async () => {
     assert.strictEqual(b.state.count(), 0);
     assert.notStrictEqual(a.mod.progressBars, b.progressBars);
 });
+
+const paste = (w, { files = [], text = "", target } = {}) => {
+    const ev = new w.window.Event("paste", { cancelable: true, bubbles: true });
+    ev.clipboardData = { files, getData: () => text };
+    (target || w.root.find(".fuw-main-window")[0]).dispatchEvent(ev);
+
+    return ev;
+};
+
+test("pasted image gets a unique name and is added as a file", async () => {
+    const w = await setup();
+    const ev = paste(w, { files: [w.makeFile("image.png", "image/png"), w.makeFile("image.png", "image/png", 20)] });
+
+    assert.ok(ev.defaultPrevented);
+    const added = names(w);
+    assert.strictEqual(added.length, 2);
+    assert.match(added[0], /^pasted-\d{8}-\d{6}\.png$/);
+    assert.match(added[1], /^pasted-\d{8}-\d{6}-2\.png$/);
+});
+
+test("pasted file keeps its name; accept is enforced", async () => {
+    const w = await setup({ accept: ".csv" });
+    paste(w, { files: [w.makeFile("a.csv", "text/csv"), w.makeFile("b.exe", "application/x-msdownload")] });
+
+    assert.deepStrictEqual(names(w), ["a.csv"]);
+});
+
+test("pasted URL is added as a URL item; other text is ignored", async () => {
+    const w = await setup();
+    const ev = paste(w, { text: " https://example.com/data.csv\n" });
+
+    assert.ok(ev.defaultPrevented);
+    assert.deepStrictEqual(names(w), ["https://example.com/data.csv"]);
+
+    for (const text of ["hello", "javascript:alert(1)", "https://a.com https://b.com", ""]) {
+        assert.ok(!paste(w, { text }).defaultPrevented, text);
+    }
+    assert.strictEqual(names(w).length, 1);
+});
+
+test("text pasted into an input is not intercepted; disableUrl is respected", async () => {
+    const w = await setup();
+    const ev = paste(w, { text: "https://example.com/x", target: w.mod.urlInput[0] });
+
+    assert.ok(!ev.defaultPrevented);
+    assert.strictEqual(names(w).length, 0);
+
+    const off = await setup({ options: { disableUrl: true } });
+    paste(off, { text: "https://example.com/x" });
+    assert.strictEqual(names(off).length, 0);
+});
+
+test("paste respects the file limit", async () => {
+    const w = await setup({ options: { maxFiles: 1 } });
+    paste(w, { text: "https://example.com/1" });
+    paste(w, { text: "https://example.com/2" });
+    paste(w, { files: [w.makeFile("x.txt")] });
+
+    assert.strictEqual(names(w).length, 1);
+    assert.ok(w.toasts.length >= 2);
+});
+
+test("upload failure reasons that are lists or objects are readable", async () => {
+    const w = await setup();
+    w.mod._addLocalFiles([w.makeFile("a.txt")]);
+    const file = w.mod.state.items[0].file;
+    w.adapters[0].dispatchEvent(
+        new CustomEvent("fail", {
+            detail: { file, reasons: { upload: [{ type: ["not allowed"] }], name: ["bad"] } },
+        })
+    );
+    const text = w.toasts.map((t) => t.message).join("|");
+
+    assert.ok(!text.includes("[object Object]"));
+    assert.match(text, /upload: type: not allowed/);
+    assert.match(text, /name: bad/);
+});
+
+test("messages are strings: the module uses ckan.i18n._, not the Jed translate object", async () => {
+    const w = await setup();
+    w.mod._addLocalFiles([w.makeFile("a.txt")]);
+    w.adapters[0].dispatchEvent(
+        new CustomEvent("fail", { detail: { file: w.mod.state.items[0].file } })
+    );
+
+    assert.ok(w.toasts.length >= 1);
+    w.toasts.forEach((t) => assert.ok(!String(t.message).includes("[object Object]")));
+    assert.match(w.toasts[0].message, /error occurred/);
+});

@@ -35,7 +35,11 @@
         return flag ? this.showEl() : this.hideEl();
     };
 
-    ckan.module("file-upload-widget", function ($, _) {
+    // The second argument of a module factory is the deprecated Jed `translate`,
+    // which returns an object, not a string. `ckan.i18n._` returns a string.
+    ckan.module("file-upload-widget", function ($, translate, i18n) {
+        const _ = i18n && typeof i18n._ === "function" ? i18n._ : translate;
+
         // Methods that implement the behaviour live in fuw-part-*.js
         const methods = {};
 
@@ -145,6 +149,7 @@
 
             teardown: function () {
                 this.state.items.forEach((item) => this._revokePreview(item));
+                this.el.off("paste", this._onPaste);
                 this.el.closest("form").off("submit", this._onFormSubmit);
             },
 
@@ -240,6 +245,9 @@
                     "li.files--file-item input",
                     this._onMediaFileCheck
                 );
+
+                // Paste events bubble from the focused element of the modal
+                this.el.on("paste", this._onPaste);
 
                 // Dropzone events
                 this.dropZoneArea.on("drop", this._onDropFile);
