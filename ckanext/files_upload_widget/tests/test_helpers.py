@@ -60,6 +60,11 @@ class TestFormAttrs:
         """Verify the file limit is accepted as a number or a numeric string."""
         assert fuw_form_attrs({"data-module-max-files": value}) == {"data-module-max-files": expected}
 
+    @pytest.mark.parametrize(("value", "expected"), [(1048576, "1048576"), ("2048", "2048"), (0, "0")])
+    def test_max_size(self, value: Any, expected: str):
+        """Verify the size limit is accepted as a number of bytes."""
+        assert fuw_form_attrs({"data-module-max-size": value}) == {"data-module-max-size": expected}
+
     @pytest.mark.parametrize("bad", [-1, "many", "", None, True, 1.5])
     def test_invalid_values_are_dropped_and_logged(self, bad: Any, caplog: pytest.LogCaptureFixture):
         """Verify an invalid value is dropped, so the JS default applies, and a warning is logged."""

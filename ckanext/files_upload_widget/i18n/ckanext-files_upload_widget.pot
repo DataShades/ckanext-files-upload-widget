@@ -1,0 +1,156 @@
+# Translations template for ckanext-files-upload-widget.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the
+# ckanext-files-upload-widget project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: ckanext-files-upload-widget VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-09 17:17+0200\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "Cannot load the list of files."
+msgstr ""
+
+#, python-format
+msgid "Files found: %(count)s"
+msgstr ""
+
+msgid "No files found"
+msgstr ""
+
+#, python-format
+msgid "Selected files: %(count)s"
+msgstr ""
+
+#, python-format
+msgid "You have reached the maximum number of files (%(limit)s)."
+msgstr ""
+
+#, python-format
+msgid ""
+"You can't upload more files than the limit (%(limit)s). Select not more than "
+"%(left)s file(s)."
+msgstr ""
+
+#, python-format
+msgid "The file is too large. The maximum size is %(size)s."
+msgstr ""
+
+msgid "This type of file is not allowed."
+msgstr ""
+
+msgid "File has already been selected."
+msgstr ""
+
+msgid "Some files are not uploaded"
+msgstr ""
+
+msgid "Upload or remove the selected files before saving the form."
+msgstr ""
+
+#, python-format
+msgid "File with id %(id)s was not found."
+msgstr ""
+
+#, python-format
+msgid "File with id %(id)s cannot be loaded."
+msgstr ""
+
+msgid "The file is not available anymore. Select it again."
+msgstr ""
+
+msgid "File has been uploaded."
+msgstr ""
+
+msgid "An error occurred while uploading the file."
+msgstr ""
+
+msgid "Upload"
+msgstr ""
+
+msgid "Remove"
+msgstr ""
+
+#, python-format
+msgid "Upload %(name)s"
+msgstr ""
+
+#, python-format
+msgid "Remove %(name)s"
+msgstr ""
+
+msgid "File is not available"
+msgstr ""
+
+msgid "This field is required"
+msgstr ""
+
+msgid "Upload files"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Selected files:"
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Drag and drop files here, or paste an image or a URL"
+msgstr ""
+
+msgid "Any type of file is allowed."
+msgstr ""
+
+#, python-format
+msgid "Allowed file types: %(types)s."
+msgstr ""
+
+#, python-format
+msgid "Maximum size of a file: %(size)s."
+msgstr ""
+
+msgid "OR"
+msgstr ""
+
+msgid "Browse files"
+msgstr ""
+
+msgid "URL"
+msgstr ""
+
+msgid "Media gallery"
+msgstr ""
+
+msgid "Enter URL to import a file"
+msgstr ""
+
+msgid "Import"
+msgstr ""
+
+msgid "Search files..."
+msgstr ""
+
+msgid "Select"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Discard"
+msgstr ""
+
+msgid "Upload all"
+msgstr ""
+

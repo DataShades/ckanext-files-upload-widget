@@ -59,7 +59,17 @@
                 const fileItem = this._getFileItemById(item.id);
 
                 fileItem.attr(this.const.attrFileUploading, true);
+
+                // the button that started the upload disappears, don't lose the focus
+                const hadFocus = fileItem
+                    .find(this.const.selectedFileControl)
+                    .has(document.activeElement).length;
+
                 fileItem.find(this.const.selectedFileControl).hideEl();
+
+                if (hadFocus) {
+                    this.closeSelectedFilesBtn.get(0).focus();
+                }
 
                 this.progressBars[item.id] = new ProgressBar.Line(
                     fileItem.find(this.const.fileProgressContainer).get(0),

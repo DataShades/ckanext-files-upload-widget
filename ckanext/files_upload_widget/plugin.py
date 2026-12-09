@@ -4,13 +4,14 @@ from typing_extensions import override
 
 import ckan.plugins as p
 import ckan.plugins.toolkit as tk
+from ckan.lib.plugins import DefaultTranslation
 
 
 @tk.blanket.helpers
 @tk.blanket.actions
 @tk.blanket.auth_functions
 @tk.blanket.config_declarations
-class FilesUploadWidgetPlugin(p.IConfigurer, p.SingletonPlugin):
+class FilesUploadWidgetPlugin(p.IConfigurer, p.ITranslation, DefaultTranslation, p.SingletonPlugin):
     # IConfigurer
 
     @override

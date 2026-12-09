@@ -42,6 +42,7 @@
             _renderGallery: function (files) {
                 this.mediaFilesContainer.toggleEl(files.length);
                 this.mediaFilesEmptyContainer.toggleEl(files.length === 0);
+                this._announceGalleryResults(files.length);
 
                 this.mediaFilesContainer.empty();
 
@@ -89,6 +90,21 @@
 
                 this.mediaFilesEmptyContainer.toggleEl(isEmpty);
                 this.mediaFilesContainer.toggleEl(!isEmpty);
+                this._announceGalleryResults(
+                    isEmpty
+                        ? 0
+                        : this.mediaWindow
+                              .find(this.const.mediaFileItem)
+                              .not(".hidden").length
+                );
+            },
+
+            _announceGalleryResults: function (count) {
+                this._announce(
+                    count
+                        ? _("Files found: %(count)s", { count })
+                        : _("No files found")
+                );
             },
 
             _countSelectedMediaFiles: function () {
@@ -141,10 +157,10 @@
 
                 this._disableUrlWindow();
                 this._disableMediaWindow();
-                this.selectionWindow.showEl();
 
                 this._updateFileIdsInput();
                 this._toggleSelectedFilesButton();
+                this._openSelectionWindow();
             },
 
             _onCancelMediaFileSelect: function (e) {

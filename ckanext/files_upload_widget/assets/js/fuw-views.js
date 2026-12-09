@@ -30,6 +30,13 @@
                 : item.previewUrl || ""
             : "";
 
+        // translated outside of the template: the extractor of the messages
+        // doesn't see strings inside of `${}`
+        const uploadTitle = ctx.t("Upload");
+        const removeTitle = ctx.t("Remove");
+        const uploadLabel = ctx.t("Upload %(name)s", { name: item.name });
+        const removeLabel = ctx.t("Remove %(name)s", { name: item.name });
+
         return `<li
             class="fuw-selected-files--file-item-wrapper fuw-selected-file"
             fuw-file-name="${escapeHtml(item.name)}"
@@ -55,10 +62,10 @@
             <div class="fuw-selected-files--file-control">
                 ${
                     !item.uploaded
-                        ? `<i class="fa-solid fa-upload file-tile--file-upload" title="${escapeHtml(ctx.t("Upload"))}"></i>`
+                        ? `<button type="button" class="file-tile--file-upload" title="${escapeHtml(uploadTitle)}" aria-label="${escapeHtml(uploadLabel)}"><i class="fa-solid fa-upload" aria-hidden="true"></i></button>`
                         : ""
                 }
-                <i class="fa-solid fa-times file-tile--file-remove" title="${escapeHtml(ctx.t("Remove"))}"></i>
+                <button type="button" class="file-tile--file-remove" title="${escapeHtml(removeTitle)}" aria-label="${escapeHtml(removeLabel)}"><i class="fa-solid fa-times" aria-hidden="true"></i></button>
             </div>
             <div class="fuw-selected-files--progress"></div>
         </li>

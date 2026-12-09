@@ -10,7 +10,7 @@
     "use strict";
 
     const { utils, views, Selection, TYPE, notify } = window.fuw;
-    const { fmt, generateUUID4 } = window.fuw.utils;
+    const { generateUUID4 } = window.fuw.utils;
 
     window.fuw.parts = window.fuw.parts || {};
 
@@ -124,18 +124,22 @@
 
                 if (files.length > slots) {
                     notify.error({
-                        message: fmt(
-                            _(
-                                "You can't upload more files than the limit (%(limit)s). Select not more than %(left)s file(s)."
-                            ),
-                            { limit: this.state.maxFiles, left: slots }
-                        ),
+                        message: _("You can't upload more files than the limit (%(limit)s). Select not more than %(left)s file(s).", { limit: this.state.maxFiles, left: slots }),
                     });
 
                     return;
                 }
 
                 files.forEach((file) => {
+                    const maxSize = Number(this.options.maxSize) || 0;
+
+                    if (maxSize && file.size > maxSize) {
+                        return notify.error({
+                            title: file.name,
+                            message: _("The file is too large. The maximum size is %(size)s.", { size: utils.formatFileSize(maxSize) }),
+                        });
+                    }
+
                     if (!Selection.isAccepted(file, this.fileInput.attr("accept"))) {
                         return notify.error({
                             title: file.name,
@@ -199,7 +203,7 @@
                 this._disableMediaWindow();
 
                 this._toggleSelectedFilesButton();
-                this.selectionWindow.showEl();
+                this._openSelectionWindow();
 
                 return true;
             },
@@ -261,6 +265,13 @@
 
                 this._toggleFileSelectionWindow(this.state.count() > 0);
                 this._toggleSelectedFilesButton();
+
+                // the button that was pressed is gone together with the item
+                if (this.state.count() > 0) {
+                    this.closeSelectedFilesBtn.get(0).focus();
+                } else {
+                    this._focusCurrentWindow();
+                }
 
                 // we want to update the file ids input only if the file was
                 // uploaded, otherwise we wouldn't save it in a file ids input
@@ -354,17 +365,11 @@
                             if (error.notFound) {
                                 this._removeMissingFile(fileId);
                                 notify.error({
-                                    message: fmt(
-                                        _("File with id %(id)s was not found."),
-                                        { id: fileId }
-                                    ),
+                                    message: _("File with id %(id)s was not found.", { id: fileId }),
                                 });
                             } else {
                                 notify.error({
-                                    message: fmt(
-                                        _("File with id %(id)s cannot be loaded."),
-                                        { id: fileId }
-                                    ),
+                                    message: _("File with id %(id)s cannot be loaded.", { id: fileId }),
                                 });
                             }
                         }

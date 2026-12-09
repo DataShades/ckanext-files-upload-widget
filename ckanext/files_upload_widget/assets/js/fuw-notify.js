@@ -93,6 +93,38 @@
         container().appendChild(toast);
     }
 
+    /**
+     * The live region of the widget. An open modal makes the rest of the page
+     * inert for screen readers, so a toast, which lives in the `body`, is not
+     * announced while the modal is open. The widget has a visually hidden
+     * `role="status"` element inside of the modal and registers it here.
+     * When the modal is closed the region is hidden and the toast is the
+     * feedback, so nothing is announced twice.
+     */
+    let liveRegion = null;
+
+    function bindRegion(el) {
+        liveRegion = el || null;
+    }
+
+    /**
+     * Put the text into a live region.
+     *
+     * @param {String} text - plain text
+     * @param {Element} [region] - defaults to the registered one
+     */
+    function announce(text, region) {
+        region = region || liveRegion;
+        text = text === undefined || text === null ? "" : String(text);
+
+        if (!region || !text) {
+            return;
+        }
+
+        // the same text twice in a row is not announced again, unless it changes
+        region.textContent = region.textContent === text ? `${text}\u00a0` : text;
+    }
+
     function show(level, { title, message } = {}) {
         title = title === undefined || title === null ? "" : String(title);
         message = message === undefined || message === null ? "" : String(message);
@@ -106,6 +138,7 @@
             return;
         }
 
+        announce(title ? `${title}: ${message}` : message);
         (hasCkanToast() ? viaCkanToast : viaFallback)(level, title, message);
     }
 
@@ -113,6 +146,8 @@
         error: (opts) => show("error", opts),
         success: (opts) => show("success", opts),
         warning: (opts) => show("warning", opts),
+        announce,
+        bindRegion,
         options,
         /** Is the toast of CKAN used, or the fallback. */
         usesCkanToast: hasCkanToast,

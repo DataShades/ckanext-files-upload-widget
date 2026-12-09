@@ -411,3 +411,144 @@ test("messages are strings: the module uses ckan.i18n._, not the Jed translate o
     w.toasts.forEach((t) => assert.ok(!String(t.message).includes("[object Object]")));
     assert.match(w.toasts[0].message, /error occurred/);
 });
+
+// ---- accessibility ----
+
+const active = (w) => w.window.document.activeElement;
+const status = (w) => w.root.find(".fuw-status").text().replace(/ /g, "");
+
+test("switching windows moves the focus", async () => {
+    const w = await setup({ api: galleryApi(media(2)) });
+    w.root.find(".btn-url-input").trigger("click");
+    assert.strictEqual(active(w), w.root.find(".fuw-url-input input")[0]);
+
+    w.root.find(".fuw-cancel-btn").trigger("click");
+    assert.strictEqual(active(w), w.root.find(".btn-url-input")[0]);
+
+    await openGallery(w);
+    assert.strictEqual(active(w), w.root.find(".fuw-media-input--search")[0]);
+
+    w.root.find(".fuw-cancel-btn").trigger("click");
+    assert.strictEqual(active(w), w.root.find(".btn-media-input")[0]);
+});
+
+test("the list of selected files takes the focus and gives it back", async () => {
+    const w = await setup();
+    w.mod._addLocalFiles([w.makeFile("a.txt")]);
+
+    assert.strictEqual(active(w), w.root.find(".fuw-close-selected-btn")[0]);
+    // the window under the list can't be reached
+    assert.ok(w.root.find(".modal-content").first().prop("inert"));
+
+    w.root.find(".fuw-close-selected-btn").trigger("click");
+    assert.ok(!w.root.find(".modal-content").first().prop("inert"));
+    assert.strictEqual(active(w), w.root.find(".fuw-open-selected-btn")[0]);
+
+    w.root.find(".fuw-open-selected-btn").trigger("click");
+    assert.strictEqual(active(w), w.root.find(".fuw-close-selected-btn")[0]);
+});
+
+test("Tab is kept inside of the visible window", async () => {
+    const w = await setup();
+    const tab = (shiftKey) => {
+        const e = new w.window.KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+        w.root.find(".modal")[0].dispatchEvent(e);
+        return e.defaultPrevented;
+    };
+    const buttons = w.root.find(".fuw-main-window button").get();
+
+    buttons[buttons.length - 1].focus();
+    assert.ok(tab(false));
+    assert.strictEqual(active(w), w.mod._focusableElements()[0]);
+
+    assert.ok(tab(true));
+    assert.strictEqual(active(w), buttons[buttons.length - 1]);
+
+    // in the middle the browser decides
+    buttons[0].focus();
+    w.mod._focusableElements()[1].focus();
+    assert.ok(!tab(false));
+});
+
+test("toasts and changes are announced in the live region", async () => {
+    const w = await setup();
+    w.mod._addLocalFiles([w.makeFile("a.txt"), w.makeFile("a.txt")]);
+    assert.match(status(w), /File has already been selected/);
+
+    w.mod._addLocalFiles([w.makeFile("b.txt")]);
+    assert.strictEqual(status(w), "Selected files: 2");
+
+    // the same text again changes the content, so it's read again
+    const before = w.root.find(".fuw-status").text();
+    w.mod._announce("Selected files: 2");
+    assert.notStrictEqual(w.root.find(".fuw-status").text(), before);
+});
+
+test("the gallery announces the number of files", async () => {
+    const w = await setup({ api: galleryApi(media(3)) });
+    await openGallery(w);
+    assert.strictEqual(status(w), "Files found: 3");
+
+    w.root.find(".fuw-media-input--search").val("zzz").trigger("input");
+    assert.strictEqual(status(w), "No files found");
+});
+
+test("Browse files is a button that opens the file dialog", async () => {
+    const w = await setup();
+    let opened = 0;
+    w.root.find('input[type="file"]')[0].addEventListener("click", () => opened++);
+
+    w.root.find(".btn-file-input").trigger("click");
+    assert.strictEqual(opened, 1);
+});
+
+test("maxSize rejects files that are too large", async () => {
+    const w = await setup({ options: { maxSize: 1024 } });
+    w.mod._addLocalFiles([w.makeFile("big.txt", "text/plain", 2048), w.makeFile("ok.txt")]);
+
+    assert.deepStrictEqual(names(w), ["ok.txt"]);
+    assert.ok(w.toasts.some((t) => /too large.*1 KB/.test(t.message)));
+});
+
+test("the counter on the Upload button follows the uploaded files", async () => {
+    const w = await setup();
+    const counter = () => w.root.find(".fuw-uploaded-files-counter");
+    assert.ok(counter().hasClass("hidden"));
+
+    w.mod._addLocalFiles([w.makeFile("a.txt")]);
+    const [adapter] = w.adapters;
+    items(w).find(".file-tile--file-upload").trigger("click");
+    adapter.dispatchEvent(new CustomEvent("finish", {
+        detail: { file: adapter.uploads[0], result: { id: "x1", name: "a.txt", size: 1, content_type: "text/plain" } },
+    }));
+
+    assert.ok(!counter().hasClass("hidden"));
+    assert.strictEqual(counter().text(), "1");
+
+    items(w).find(".file-tile--file-remove").trigger("click");
+    assert.ok(counter().hasClass("hidden"));
+});
+
+test("the saved files are restored and counted on page load", async () => {
+    // `_` of CKAN throws on a placeholder without a value: initialize must survive it
+    const w = await setup({
+        value: "a1,a2",
+        api: (_action, q) => {
+            const id = new URLSearchParams(q).get("id");
+
+            return { result: { id, name: `${id}.pdf`, size: 5, content_type: "application/pdf" } };
+        },
+    });
+
+    assert.strictEqual(w.root.find(".fuw-uploaded-files-counter").text(), "2");
+    assert.ok(!w.root.find(".fuw-uploaded-files-counter").hasClass("hidden"));
+    assert.deepStrictEqual(names(w), ["a1.pdf", "a2.pdf"]);
+    assert.strictEqual(status(w), "Selected files: 2");
+});
+
+test("messages with values work with the formatting of CKAN", async () => {
+    const w = await setup({ options: { maxFiles: 1 } });
+    w.mod._addLocalFiles([w.makeFile("a.txt")]);
+    w.mod._showLimitError();
+    assert.ok(w.toasts.some((t) => /maximum number of files \(1\)/.test(t.message)));
+});

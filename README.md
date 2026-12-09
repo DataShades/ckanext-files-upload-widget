@@ -26,7 +26,7 @@ Users can:
 The template picks the correct download endpoint for CKAN `>=2.12` and `2.11`.
 CI runs the Python tests against CKAN 2.11 and 2.12, the JS tests on Node 24, `ruff` and `pyright`. A `0.1.0`-style tag publishes the package to PyPI (trusted publishing).
 
-Requires `ckanext-files>=1.3.5` and `ckanext-scheming`.
+Requires `ckanext-files>=1.3.4` and `ckanext-scheming`.
 
 ## Installation
 
@@ -129,6 +129,7 @@ Passed via `form_attrs` as `data-module-*` attributes.
 | Option | Attribute | Default | Description |
 | :--- | :--- | :--- | :--- |
 | **maxFiles** | `data-module-max-files` | `0` | Maximum number of files in the field. `0` means unlimited. |
+| **maxSize** | `data-module-max-size` | `0` | Maximum size of a file, in bytes. `0` means no limit. Checked in the browser and shown under the drop zone; the storage still enforces its own limit. |
 | **disableUrl** | `data-module-disable-url` | `false` | Hide the URL import. |
 | **disableMedia** | `data-module-disable-media` | `false` | Hide the media gallery (and skip loading the list of files). |
 | **uploadAction** | `data-module-upload-action` | `file_widget_file_create` | API action for local files. |
@@ -152,6 +153,19 @@ Passed via `form_attrs` as `data-module-*` attributes.
 - The media gallery is requested when it's opened for the first time (and again
   after an upload), not on every page load.
 - Pressing Enter inside the widget's URL/search inputs doesn't submit the form.
+
+## Accessibility
+
+- The modal keeps Tab inside of it. When the window changes (main, URL,
+  gallery, selected files) the focus moves into the new window, and going back
+  returns it to the control that was used. While the list of selected files is
+  open, the window under it is `inert`.
+- Every icon control is a `<button>` with an accessible name.
+- Messages are put into a visually hidden `role="status"` element inside of the
+  modal, because an open modal hides the toasts from screen readers. Changes of
+  the selection and the number of files found in the gallery are announced too.
+- The drop zone says which types (`accept`) and which size (`data-module-max-size`)
+  are allowed.
 
 ## Migration
 
@@ -214,6 +228,12 @@ npm test              # JS tests (jsdom), the same as `make test-js`
 npm run build         # compile assets/scss/*.scss into assets/css/
 npm run dev           # the same, in watch mode with source maps
 ```
+
+Translations: the template of the messages is
+`ckanext/files_upload_widget/i18n/ckanext-files_upload_widget.pot`. Regenerate it
+with `make i18n-extract`, start a language with `make i18n-init locale=de`, update
+catalogs with `make i18n-update` and compile them with `make i18n-compile`.
+Messages of the JavaScript are extracted too (`_()` and `t()` calls).
 
 `make help` lists the shortcuts (`test-server`, `compile-styles`, `watch-styles`, `changelog`).
 

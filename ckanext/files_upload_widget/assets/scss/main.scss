@@ -20,10 +20,15 @@
             &.active {
                 border-color: var(--bs-emphasis-color, black);
             }
+
+            .fuw-main-window__hint {
+                color: var(--bs-secondary-color, #6c757d);
+                margin-top: 0.5rem;
+            }
         }
 
         .fuw-main-window__alternative {
-            label.btn-file-input {
+            .btn-file-input {
                 &:after {
                     display: none;
                 }
@@ -196,6 +201,12 @@
                         display: flex;
                         align-items: center;
                         justify-content: center;
+                        padding: 0;
+
+                        &:focus-visible {
+                            outline: 2px solid var(--bs-primary, #0d6efd);
+                            outline-offset: 2px;
+                        }
                     }
                 }
             }
@@ -208,9 +219,33 @@
         }
     }
 
-    .fuw-cancel-btn,
-    .fuw-close-selected-btn {
+    // icon-only buttons: a real <button> without the look of a button
+    .fuw-icon-btn {
+        background: none;
+        border: 0;
+        border-radius: 0.25rem;
+        color: inherit;
         cursor: pointer;
+        line-height: 1;
+        padding: 0.25rem;
+
+        &:focus-visible {
+            outline: 2px solid var(--bs-primary, #0d6efd);
+            outline-offset: 2px;
+        }
+    }
+
+    // visually hidden, but read by screen readers
+    .fuw-status {
+        border: 0;
+        clip: rect(0, 0, 0, 0);
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        padding: 0;
+        position: absolute;
+        white-space: nowrap;
+        width: 1px;
     }
 
     .hidden {

@@ -7,7 +7,7 @@
 (function () {
     "use strict";
 
-    const { Selection, Api, TYPE } = window.fuw;
+    const { Selection, Api, TYPE, notify } = window.fuw;
 
     // The document-level drop guard must be bound once, no matter how many
     // widgets are on the page.
@@ -38,7 +38,21 @@
     // The second argument of a module factory is the deprecated Jed `translate`,
     // which returns an object, not a string. `ckan.i18n._` returns a string.
     ckan.module("file-upload-widget", function ($, translate, i18n) {
-        const _ = i18n && typeof i18n._ === "function" ? i18n._ : translate;
+        // Messages with %(name)s placeholders are called as `_(text, {name: value})`.
+        // `ckan.i18n._` formats the text itself and throws if a placeholder
+        // has no value, so the values must be passed to it, not applied later.
+        const _ = (text, params) => {
+            if (i18n && typeof i18n._ === "function") {
+                return i18n._(text, params);
+            }
+
+            const translated = translate(text);
+
+            return window.fuw.utils.fmt(
+                typeof translated.fetch === "function" ? translated.fetch() : String(translated),
+                params
+            );
+        };
 
         // Methods that implement the behaviour live in fuw-part-*.js
         const methods = {};
@@ -58,6 +72,8 @@
                 fileInputButton: ".btn-file-input",
                 urlInputButton: ".btn-url-input",
                 mediaInputButton: ".btn-media-input",
+                modal: ".modal",
+                status: ".fuw-status",
                 mainWindowBlock: ".fuw-main-window",
                 urlInputBlock: ".fuw-url-input",
                 mediaInputBlock: ".fuw-media-input",
@@ -94,6 +110,8 @@
                 // Set from template via h.check_ckan_version; fallback for older snippets
                 fileDownloadPath: "/files/download",
                 maxFiles: 0,
+                // bytes, 0 means no limit on the client side
+                maxSize: 0,
                 disableUrl: false,
                 disableMedia: false,
                 uploadAction: "file_widget_file_create",
@@ -132,6 +150,7 @@
 
                 this._findElements();
                 this._bindEvents();
+                this._bindStatus();
 
                 if (this.options.disableUrl) {
                     this.urlInputBtn.hideEl().off();
@@ -150,13 +169,24 @@
             teardown: function () {
                 this.state.items.forEach((item) => this._revokePreview(item));
                 this.el.off("paste", this._onPaste);
+                this.el.off("focusin", this._bindStatus);
                 this.el.closest("form").off("submit", this._onFormSubmit);
+            },
+
+            _bindStatus: function () {
+                notify.bindRegion(this.statusEl.get(0));
             },
 
             _findElements: function () {
                 const find = (selector) => this.el.find(selector);
                 const c = this.const;
 
+                this.modalEl = find(c.modal);
+                this.statusEl = find(c.status);
+                // the window that is covered by the list of selected files
+                this.baseContent = this.modalEl
+                    .find(".modal-content")
+                    .not(c.selectedBlock);
                 this.fileInputBtn = find(c.fileInputButton);
                 this.urlInputBtn = find(c.urlInputButton);
                 this.mediaInputBtn = find(c.mediaInputButton);
@@ -189,20 +219,16 @@
 
             _bindEvents: function () {
                 this.fileInputBtn.on("click", this._onFileInputTriggered);
+                this.modalEl.on("keydown", this._onModalKeydown);
+                // Bootstrap 5 fires native events, 3 fires jQuery ones
+                this.modalEl.get(0).addEventListener("shown.bs.modal", this._onModalShown);
+                this.modalEl.on("shown.bs.modal", this._onModalShown);
+                // route toasts to the live region of the widget the user works with
+                this.el.on("focusin", this._bindStatus);
                 this.urlInputBtn.on("click", this._onUrlInputTriggered);
                 this.cancelBtn.on("click", this._onCancelAction);
                 this.fileSearchInput.on("input", this._onFileSearch);
                 this.urlImportBtn.on("click", this._onUrlImport);
-
-                // icon buttons must be operable from the keyboard
-                this.cancelBtn
-                    .add(this.closeSelectedFilesBtn)
-                    .on("keydown", (e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            $(e.currentTarget).trigger("click");
-                        }
-                    });
 
                 // Enter inside of the widget's inputs must not submit the
                 // surrounding CKAN form.

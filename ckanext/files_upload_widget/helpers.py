@@ -85,6 +85,7 @@ def _name(value: Any) -> str:
 # the function that checks and normalizes the value.
 OPTIONS: dict[str, Callable[[Any], str]] = {
     f"{PREFIX}max-files": _non_negative_int,
+    f"{PREFIX}max-size": _non_negative_int,
     f"{PREFIX}disable-url": _bool,
     f"{PREFIX}disable-media": _bool,
     f"{PREFIX}upload-action": _name,
@@ -125,7 +126,9 @@ def fuw_form_attrs(attrs: Mapping[str, Any] | None) -> dict[str, Any]:
             continue
 
         if key.startswith(PREFIX):
-            hint = difflib.get_close_matches(key, OPTIONS, n=1)
+            # compare the names without the shared prefix, or it dominates the score
+            names = {name.removeprefix(PREFIX): name for name in OPTIONS}
+            hint = [names[match] for match in difflib.get_close_matches(key.removeprefix(PREFIX), names, n=1)]
             log.warning(
                 "files_upload_widget: unknown form_attrs %r%s",
                 key,

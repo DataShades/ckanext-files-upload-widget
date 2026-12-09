@@ -1,4 +1,4 @@
 include README.md
 include LICENSE
-recursive-include ckanext/files_upload_widget *.html *.json *.js *.css *.mo *.yml *.yaml
+recursive-include ckanext/files_upload_widget *.html *.json *.js *.css *.mo *.po *.pot *.yml *.yaml
 recursive-include ckanext/files_upload_widget/public *.*

@@ -15,6 +15,18 @@ test-server:  ## Reset DB, run migrations, create admin user, and start flask se
 	yes | ckan -c $(test-config) sysadmin add admin password=password123 email=admin@test.net
 	ckan -c $(test-config) run -t
 
+i18n-extract:  ## Update the .pot file with the messages of the Python, JS and templates
+	python setup.py extract_messages
+
+i18n-init:  ## Start a new translation, `... locale=de`
+	python setup.py init_catalog -l $(locale)
+
+i18n-update:  ## Merge the .pot file into the existing translations
+	python setup.py update_catalog
+
+i18n-compile:  ## Compile translations(.po) into .mo files
+	python setup.py compile_catalog
+
 test-js:  ## Run tests of the JavaScript
 	npm test
 

@@ -18,6 +18,22 @@ const SOURCES = [
     "file-upload-widget.js",
 ].map((name) => path.join(JS_DIR, name));
 
+/**
+ * `ckan.i18n._` of CKAN: formats the text with Jed's sprintf, so a named
+ * placeholder without a value throws, exactly like on a real page.
+ */
+function ckanI18n(text, values) {
+    values = values || {};
+
+    return String(text).replace(/%\((\w+)\)s/g, (_m, name) => {
+        if (!(name in values)) {
+            throw new Error(`[sprintf] property "${name}" does not exist`);
+        }
+
+        return values[name];
+    });
+}
+
 /** Let the promises of the widget(API calls) settle. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -27,13 +43,16 @@ const FIXTURE = (accept = "*", value = "") => `
   <span class="fuw-uploaded-files-counter hidden">0</span>
   <input type="file" multiple accept="${accept}">
   <input class="fuw-value-input" type="hidden" name="field" value="${value}">
+  <div class="modal">
+  <div class="modal-dialog">
+  <div class="modal-content">
   <div class="modal-header">
-    <i class="fuw-cancel-btn hidden"></i>
+    <button type="button" class="fuw-cancel-btn hidden"></button>
     <button type="button" class="fuw-open-selected-btn hidden"><span>0</span></button>
   </div>
   <div class="fuw-main-window">
     <div class="fuw-main-window__dropzone"></div>
-    <label class="btn-file-input"></label>
+    <button type="button" class="btn-file-input"></button>
     <button type="button" class="btn-url-input"></button>
     <button type="button" class="btn-media-input"></button>
   </div>
@@ -47,12 +66,15 @@ const FIXTURE = (accept = "*", value = "") => `
     <button type="button" class="fuw-media-select-btn"><span>0</span></button>
     <button type="button" class="btn-cancel-file-select"></button>
   </div>
-  <div class="fuw-selected-files hidden">
+  </div>
+  <div class="modal-content fuw-selected-files hidden">
     <ul class="fuw-selected-files--list"></ul>
     <button type="button" class="fuw-discard-btn"></button>
     <button type="button" class="fuw-upload-all-btn"></button>
-    <i class="fuw-close-selected-btn"></i>
+    <button type="button" class="fuw-close-selected-btn"></button>
   </div>
+  <div class="fuw-status" role="status"></div>
+  </div></div>
   <button type="submit" id="submit"></button>
 </div></form>`;
 
@@ -160,7 +182,7 @@ async function setup({ options = {}, accept = "*", value = "", api, ckanToast: h
     };
 
     const instantiate = async (el, extra = {}) => {
-        const mod = factory($, (s) => ({ fetch: () => s }), { _: (s) => s });
+        const mod = factory($, (s) => ({ fetch: () => s }), { _: ckanI18n });
         mod.el = $(el);
         mod.sandbox = sandbox;
         mod.options = Object.assign({}, mod.options, { instanceId: "t1" }, options, extra);
