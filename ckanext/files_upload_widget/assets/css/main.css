@@ -6,17 +6,65 @@ align-items:center;
 text-align:center;
 width:100%
 }.file-upload-widget .fuw-main-window .fuw-or{
-margin:1rem 0
+margin:1rem 0 .75rem;
+display:flex;
+align-items:center;
+gap:.75rem;
+font-size:.75rem;
+letter-spacing:.08em;
+color:var(--bs-secondary-color,#6c757d)
+}.file-upload-widget .fuw-main-window .fuw-or::after,.file-upload-widget .fuw-main-window .fuw-or::before{
+content:"";
+flex:1;
+border-top:1px solid var(--bs-border-color,#dee2e6)
 }.file-upload-widget .fuw-main-window .fuw-main-window__dropzone{
-padding:2rem;
-border-radius:.5rem;
-border:2px dashed var(--bs-border-color,#ccc);
-width:100%
+display:flex;
+flex-direction:column;
+align-items:center;
+gap:.25rem;
+padding:2rem 1.5rem;
+border-radius:.75rem;
+border:2px dashed var(--bs-border-color,#ced4da);
+background:var(--bs-tertiary-bg,#f8f9fa);
+width:100%;
+transition:border-color .15s,background-color .15s,transform .15s
+}.file-upload-widget .fuw-main-window .fuw-main-window__dropzone .fuw-main-window__icon{
+display:inline-flex;
+align-items:center;
+justify-content:center;
+width:3.5rem;
+height:3.5rem;
+margin-bottom:.5rem;
+border-radius:50%;
+font-size:1.5rem;
+color:var(--bs-primary,#0d6efd);
+background:rgba(var(--bs-primary-rgb,13,110,253),.1)
+}.file-upload-widget .fuw-main-window .fuw-main-window__dropzone .fuw-main-window__subtitle{
+color:var(--bs-secondary-color,#6c757d)
+}.file-upload-widget .fuw-main-window .fuw-main-window__dropzone.active,.file-upload-widget .fuw-main-window .fuw-main-window__dropzone:hover{
+border-color:var(--bs-primary,#0d6efd);
+background:rgba(var(--bs-primary-rgb,13,110,253),.05)
 }.file-upload-widget .fuw-main-window .fuw-main-window__dropzone.active{
-border-color:var(--bs-emphasis-color,#000)
+transform:scale(1.01)
 }.file-upload-widget .fuw-main-window .fuw-main-window__dropzone .fuw-main-window__hint{
 color:var(--bs-secondary-color,#6c757d);
 margin-top:.5rem
+}.file-upload-widget .fuw-main-window .fuw-main-window__alternative{
+width:100%
+}.file-upload-widget .fuw-main-window .fuw-main-window__alternative .fuw-sources{
+display:flex;
+flex-wrap:wrap;
+justify-content:center;
+gap:.5rem
+}.file-upload-widget .fuw-main-window .fuw-main-window__alternative .fuw-sources .btn{
+flex:1 1 0;
+justify-content:center;
+white-space:nowrap;
+display:inline-flex;
+align-items:center;
+gap:.5rem;
+border-radius:999px;
+padding-inline:1rem
 }.file-upload-widget .fuw-main-window .fuw-main-window__alternative .btn-file-input:after{
 display:none
 }.file-upload-widget .fuw-url-input{
@@ -25,6 +73,9 @@ display:flex;
 flex-direction:column;
 align-items:end;
 gap:1rem
+}.file-upload-widget .fuw-url-input .form-control{
+padding:.75rem 1rem;
+border-radius:.5rem
 }.file-upload-widget .fuw-media-input{
 width:100%
 }.file-upload-widget .fuw-media-input .search-input{
@@ -43,11 +94,15 @@ display:flex;
 flex-direction:column;
 padding:0;
 height:250px;
-overflow-y:scroll
+overflow-y:auto
 }.file-upload-widget .fuw-media-input .fuw-media-input--files .files--file-item{
 display:flex;
-padding:7px 15px 7px 0;
-gap:1rem
+padding:.4rem .75rem;
+gap:1rem;
+border-radius:.5rem;
+transition:background-color .15s
+}.file-upload-widget .fuw-media-input .fuw-media-input--files .files--file-item:has(input:checked),.file-upload-widget .fuw-media-input .fuw-media-input--files .files--file-item:hover{
+background:rgba(var(--bs-primary-rgb,13,110,253),.07)
 }.file-upload-widget .fuw-media-input .fuw-media-input--files .files--file-item label{
 display:flex;
 align-items:center;
@@ -57,7 +112,9 @@ margin-bottom:0
 }.file-upload-widget .fuw-media-input .fuw-media-input--files .files--file-item label:after{
 display:none
 }.file-upload-widget .fuw-media-input .fuw-media-input--files .files--file-item label .highlight{
-background-color:#ff0
+background-color:#fff3a3;
+border-radius:2px;
+color:inherit
 }.file-upload-widget .fuw-media-input .fuw-media-input--files .files--file-item label object{
 width:30px;
 height:30px;
@@ -80,14 +137,17 @@ position:absolute
 }.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list{
 width:100%;
 height:310px;
-overflow-y:scroll;
+overflow-y:auto;
 padding-inline-end:1rem
 }.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list li.fuw-selected-files--file-item-wrapper{
 display:flex;
 align-items:center;
 gap:.5rem;
-border-bottom:1px solid var(--bs-border-color,#eaeaea);
-padding:.5rem 0;
+border:1px solid var(--bs-border-color,#eaeaea);
+border-radius:.5rem;
+margin-bottom:.5rem;
+padding:.5rem .75rem;
+overflow:hidden;
 position:relative;
 font-size:14px
 }.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list li.fuw-selected-files--file-item-wrapper .fuw-selected-files--file-preview{
@@ -95,9 +155,10 @@ height:50px;
 width:50px;
 font-size:2rem;
 position:relative;
-background:#f0f8ff;
-box-shadow:0 1px 2px rgba(119,119,119,.4588235294);
-border-radius:3px;
+flex:0 0 50px;
+background:var(--bs-tertiary-bg,#eef3f8);
+border-radius:.5rem;
+overflow:hidden;
 display:flex;
 flex-direction:column;
 justify-content:center
@@ -128,16 +189,24 @@ gap:1rem;
 margin-inline-start:auto
 }.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list li.fuw-selected-files--file-item-wrapper .fuw-selected-files--file-control .file-tile--file-remove,.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list li.fuw-selected-files--file-item-wrapper .fuw-selected-files--file-control .file-tile--file-upload{
 cursor:pointer;
-background:#000;
-color:#fff;
-border:1px solid #000;
+background:var(--bs-tertiary-bg,#f1f3f5);
+color:var(--bs-body-color,#212529);
+border:1px solid var(--bs-border-color,#dee2e6);
 border-radius:50%;
-width:25px;
-height:25px;
+width:30px;
+height:30px;
+transition:background-color .15s,color .15s;
 display:flex;
 align-items:center;
 justify-content:center;
 padding:0
+}.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list li.fuw-selected-files--file-item-wrapper .fuw-selected-files--file-control .file-tile--file-remove:hover,.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list li.fuw-selected-files--file-item-wrapper .fuw-selected-files--file-control .file-tile--file-upload:hover{
+background:var(--bs-primary,#0d6efd);
+border-color:var(--bs-primary,#0d6efd);
+color:#fff
+}.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list li.fuw-selected-files--file-item-wrapper .fuw-selected-files--file-control .file-tile--file-remove.file-tile--file-remove:hover,.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list li.fuw-selected-files--file-item-wrapper .fuw-selected-files--file-control .file-tile--file-upload.file-tile--file-remove:hover{
+background:var(--bs-danger,#dc3545);
+border-color:var(--bs-danger,#dc3545)
 }.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list li.fuw-selected-files--file-item-wrapper .fuw-selected-files--file-control .file-tile--file-remove:focus-visible,.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list li.fuw-selected-files--file-item-wrapper .fuw-selected-files--file-control .file-tile--file-upload:focus-visible{
 outline:2px solid var(--bs-primary,#0d6efd);
 outline-offset:2px
@@ -168,7 +237,13 @@ white-space:nowrap;
 width:1px
 }.file-upload-widget .hidden{
 display:none!important
+}.file-upload-widget .modal .modal-content{
+border:0;
+border-radius:1rem;
+box-shadow:0 1rem 3rem rgba(0,0,0,.2);
+overflow:hidden
 }.file-upload-widget .modal .modal-header{
+border-bottom:0;
 gap:.5rem;
 display:flex;
 align-items:center
@@ -184,8 +259,11 @@ background:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' vie
 border:0;
 border-radius:.25rem;
 opacity:.5
+}.file-upload-widget .modal .modal-footer{
+border-top:0
 }.file-upload-widget .modal .modal-body{
 min-height:145px;
+padding:1rem 1.5rem 1.5rem;
 display:flex;
 align-items:center;
 justify-content:center;
@@ -194,9 +272,14 @@ flex-direction:column
 padding:.75rem 0 0
 }.file-upload-widget.form-group .btn{
 position:static
+}.file-upload-widget .fuw-upload-btn{
+align-items:center;
+gap:.5rem;
+width:fit-content;
+border-radius:999px
 }.file-upload-widget .fuw-upload-btn .fuw-uploaded-files-counter{
 background:#fff;
-color:#000;
+color:var(--bs-primary,#0d6efd);
 border-radius:50%;
 padding:4px 7px;
 line-height:1;
@@ -211,5 +294,8 @@ max-width:500px;
 margin:1.75rem auto
 }.file-upload-widget .modal-dialog-centered{
 min-height:calc(100% - 3.5rem)
+}
+}@media (prefers-reduced-motion:reduce){.file-upload-widget *{
+transition:none!important
 }
 }

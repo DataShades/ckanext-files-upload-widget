@@ -8,17 +8,59 @@
         width: 100%;
 
         .fuw-or {
-            margin: 1rem 0;
+            margin: 1rem 0 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            font-size: 0.75rem;
+            letter-spacing: 0.08em;
+            color: var(--bs-secondary-color, #6c757d);
+
+            &::before,
+            &::after {
+                content: "";
+                flex: 1;
+                border-top: 1px solid var(--bs-border-color, #dee2e6);
+            }
         }
 
         .fuw-main-window__dropzone {
-            padding: 2rem;
-            border-radius: 0.5rem;
-            border: 2px dashed var(--bs-border-color, #ccc);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.25rem;
+            padding: 2rem 1.5rem;
+            border-radius: 0.75rem;
+            border: 2px dashed var(--bs-border-color, #ced4da);
+            background: var(--bs-tertiary-bg, #f8f9fa);
             width: 100%;
+            transition: border-color 0.15s, background-color 0.15s, transform 0.15s;
+
+            .fuw-main-window__icon {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 3.5rem;
+                height: 3.5rem;
+                margin-bottom: 0.5rem;
+                border-radius: 50%;
+                font-size: 1.5rem;
+                color: var(--bs-primary, #0d6efd);
+                background: rgba(var(--bs-primary-rgb, 13, 110, 253), 0.1);
+            }
+
+            .fuw-main-window__subtitle {
+                color: var(--bs-secondary-color, #6c757d);
+            }
+
+            &:hover,
+            &.active {
+                border-color: var(--bs-primary, #0d6efd);
+                background: rgba(var(--bs-primary-rgb, 13, 110, 253), 0.05);
+            }
 
             &.active {
-                border-color: var(--bs-emphasis-color, black);
+                transform: scale(1.01);
             }
 
             .fuw-main-window__hint {
@@ -28,6 +70,26 @@
         }
 
         .fuw-main-window__alternative {
+            width: 100%;
+
+            .fuw-sources {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 0.5rem;
+
+                .btn {
+                    flex: 1 1 0;
+                    justify-content: center;
+                    white-space: nowrap;
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 0.5rem;
+                    border-radius: 999px;
+                    padding-inline: 1rem;
+                }
+            }
+
             .btn-file-input {
                 &:after {
                     display: none;
@@ -38,6 +100,12 @@
 
     .fuw-url-input {
         width: 100%;
+
+        .form-control {
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+        }
+
         display: flex;
         flex-direction: column;
         align-items: end;
@@ -71,12 +139,19 @@
             flex-direction: column;
             padding: 0;
             height: 250px;
-            overflow-y: scroll;
+            overflow-y: auto;
 
             .files--file-item {
                 display: flex;
-                padding: 7px 15px 7px 0;
+                padding: 0.4rem 0.75rem;
                 gap: 1rem;
+                border-radius: 0.5rem;
+                transition: background-color 0.15s;
+
+                &:hover,
+                &:has(input:checked) {
+                    background: rgba(var(--bs-primary-rgb, 13, 110, 253), 0.07);
+                }
 
                 label {
                     display: flex;
@@ -90,7 +165,9 @@
                     }
 
                     .highlight {
-                        background-color: yellow;
+                        background-color: #fff3a3;
+                        border-radius: 2px;
+                        color: inherit;
                     }
 
                     // image preview
@@ -128,15 +205,18 @@
         ul.fuw-selected-files--list {
             width: 100%;
             height: 310px;
-            overflow-y: scroll;
+            overflow-y: auto;
             padding-inline-end: 1rem;
 
             li.fuw-selected-files--file-item-wrapper {
                 display: flex;
                 align-items: center;
                 gap: 0.5rem;
-                border-bottom: 1px solid var(--bs-border-color, #eaeaea);
-                padding: 0.5rem 0;
+                border: 1px solid var(--bs-border-color, #eaeaea);
+                border-radius: 0.5rem;
+                margin-bottom: 0.5rem;
+                padding: 0.5rem 0.75rem;
+                overflow: hidden;
                 position: relative;
                 font-size: 14px;
 
@@ -145,9 +225,10 @@
                     width: 50px;
                     font-size: 2rem;
                     position: relative;
-                    background: aliceblue;
-                    box-shadow: 0 1px 2px #77777775;
-                    border-radius: 3px;
+                    flex: 0 0 50px;
+                    background: var(--bs-tertiary-bg, #eef3f8);
+                    border-radius: 0.5rem;
+                    overflow: hidden;
                     display: flex;
                     flex-direction: column;
                     justify-content: center;
@@ -192,12 +273,24 @@
                     .file-tile--file-remove,
                     .file-tile--file-upload {
                         cursor: pointer;
-                        background: black;
-                        color: white;
-                        border: 1px solid black;
+                        background: var(--bs-tertiary-bg, #f1f3f5);
+                        color: var(--bs-body-color, #212529);
+                        border: 1px solid var(--bs-border-color, #dee2e6);
                         border-radius: 50%;
-                        width: 25px;
-                        height: 25px;
+                        width: 30px;
+                        height: 30px;
+                        transition: background-color 0.15s, color 0.15s;
+
+                        &:hover {
+                            background: var(--bs-primary, #0d6efd);
+                            border-color: var(--bs-primary, #0d6efd);
+                            color: #fff;
+                        }
+
+                        &.file-tile--file-remove:hover {
+                            background: var(--bs-danger, #dc3545);
+                            border-color: var(--bs-danger, #dc3545);
+                        }
                         display: flex;
                         align-items: center;
                         justify-content: center;
@@ -253,7 +346,16 @@
     }
 
     .modal {
+        .modal-content {
+            border: 0;
+            border-radius: 1rem;
+            box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.2);
+            overflow: hidden;
+        }
+
         .modal-header {
+            border-bottom: 0;
+
             gap: 0.5rem;
             display: flex;
             align-items: center;
@@ -275,8 +377,13 @@
             }
         }
 
+        .modal-footer {
+            border-top: 0;
+        }
+
         .modal-body {
             min-height: 145px;
+            padding: 1rem 1.5rem 1.5rem;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -293,9 +400,14 @@
     }
 
     .fuw-upload-btn {
+        align-items: center;
+        gap: 0.5rem;
+        width: fit-content;
+        border-radius: 999px;
+
         .fuw-uploaded-files-counter {
-            background: white;
-            color: black;
+            background: #fff;
+            color: var(--bs-primary, #0d6efd);
             border-radius: 50%;
             padding: 4px 7px;
             line-height: 1;
@@ -317,5 +429,11 @@
         .modal-dialog-centered {
           min-height: calc(100% - 3.5rem);
         }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .file-upload-widget * {
+        transition: none !important;
     }
 }

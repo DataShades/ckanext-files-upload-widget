@@ -31,6 +31,7 @@
             data-bs-toggle="modal" data-bs-target="#uploadWidget-{{ widget_id }}"
             data-toggle="modal" data-target="#uploadWidget-{{ widget_id }}"
             >
+            <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
             {{ _("Upload") }}
 
             <span class="fuw-uploaded-files-counter hidden">0</span>
@@ -64,8 +65,9 @@
                     <!-- MAIN WINDOW -->
                     <div class="fuw-main-window">
                         <div class="fuw-main-window__dropzone">
-                            <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i>
-                            <span>{{ _("Drag and drop files here, or paste an image or a URL") }}</span>
+                            <span class="fuw-main-window__icon" aria-hidden="true"><i class="fas fa-cloud-upload-alt"></i></span>
+                            <strong class="fuw-main-window__title">{{ _("Drag and drop files here") }}</strong>
+                            <span class="fuw-main-window__subtitle">{{ _("or paste an image or a URL") }}</span>
                             <small class="fuw-main-window__hint d-block" id="fuw-hint-{{ widget_id }}">
                                 {%- if accept.strip() in ('', '*', '*/*') -%}
                                     {{ _("Any type of file is allowed.") }}
@@ -77,11 +79,20 @@
                         </div>
                         <div class="fuw-main-window__alternative">
                             <p class="fuw-or">{{ _("OR") }}</p>
-                            <button type="button" class="btn btn-primary btn-file-input" aria-describedby="fuw-hint-{{ widget_id }}">
-                                {{ _("Browse files") }}
-                            </button>
-                            <button type="button" class="btn btn-primary btn-url-input">{{ _("URL") }}</button>
-                            <button type="button" class="btn btn-primary btn-media-input">{{ _("Media gallery") }}</button>
+                            <div class="fuw-sources">
+                                <button type="button" class="btn btn-primary btn-file-input" aria-describedby="fuw-hint-{{ widget_id }}">
+                                    <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                                    <span>{{ _("Browse files") }}</span>
+                                </button>
+                                <button type="button" class="btn btn-primary btn-url-input">
+                                    <i class="fa-solid fa-link" aria-hidden="true"></i>
+                                    <span>{{ _("URL") }}</span>
+                                </button>
+                                <button type="button" class="btn btn-primary btn-media-input">
+                                    <i class="fa-solid fa-images" aria-hidden="true"></i>
+                                    <span>{{ _("Media gallery") }}</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
 
