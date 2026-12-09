@@ -14,6 +14,7 @@ import { _, setTranslate } from "./i18n";
 import * as notify from "./notify";
 import { GalleryPart } from "./part-gallery";
 import { NavigationPart } from "./part-navigation";
+import { ReorderPart, type ReorderDrag } from "./part-reorder";
 import { SelectionPart } from "./part-selection";
 import { UploadPart } from "./part-upload";
 import { Selection } from "./state";
@@ -47,6 +48,7 @@ const CONST = {
     fileProgressContainer: ".fuw-selected-files--progress",
     uploadedFilesCounter: ".fuw-uploaded-files-counter",
     selectedFileControl: ".fuw-selected-files--file-control",
+    reorderHandle: ".fuw-selected-files--handle",
 
     attrFileName: "fuw-file-name",
     attrFileId: "fuw-file-id",
@@ -135,10 +137,12 @@ interface Fields {
     urlAdapter: Adapter;
     /** Where the focus goes back when the current window is closed */
     _returnFocusTo: JQuery | null;
+    /** The selected file that is being dragged to a new position */
+    reorderDrag: ReorderDrag | null;
 }
 
 export interface Widget
-    extends ModuleInstance, Elements, Fields, Core, NavigationPart, SelectionPart, UploadPart, GalleryPart {}
+    extends ModuleInstance, Elements, Fields, Core, NavigationPart, SelectionPart, UploadPart, GalleryPart, ReorderPart {}
 
 /**
  * A method used as a callback. `initialize` binds every method to the instance
@@ -178,6 +182,7 @@ class Core {
         this.galleryRequest = 0;
         this.searchTimer = undefined;
         this._returnFocusTo = null;
+        this.reorderDrag = null;
 
         this.fileAdapter = new this.sandbox.files.adapters.Standard({
             uploadAction: this.options.uploadAction,
@@ -209,6 +214,7 @@ class Core {
         this.el.off("paste", bound(this._onPaste));
         this.el.off("focusin", bound(this._bindStatus));
         this.el.closest("form").off("submit", bound(this._onFormSubmit));
+        $(document).off(this._reorderNamespace());
     }
 
     _bindStatus(this: Widget): void {
@@ -295,6 +301,8 @@ class Core {
         // Bind events on non existing elements
         this.selectionWindow.on("click", ".file-tile--file-remove", bound(this._onRemoveSelectedFile));
         this.selectionWindow.on("click", ".file-tile--file-upload", bound(this._onUploadSelectedFile));
+        this.selectionWindow.on("pointerdown", this.const.reorderHandle, bound(this._onReorderStart));
+        this.selectionWindow.on("keydown", this.const.reorderHandle, bound(this._onReorderKeydown));
         this.mediaFilesContainer.on("change", "li.files--file-item input", bound(this._onMediaFileCheck));
 
         // Paste events bubble from the focused element of the modal
@@ -316,7 +324,7 @@ class Core {
     }
 }
 
-const PARTS = [Core, NavigationPart, SelectionPart, UploadPart, GalleryPart];
+const PARTS = [Core, NavigationPart, SelectionPart, UploadPart, GalleryPart, ReorderPart];
 
 /** Methods of all the parts, refusing a name that is defined twice */
 function collectMethods(): Record<string, unknown> {

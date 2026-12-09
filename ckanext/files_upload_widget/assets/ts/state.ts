@@ -22,6 +22,11 @@ export class Selection {
      * items yet. They must survive until the resolution is done.
      */
     restoring = new Set<string>();
+    /**
+     * The initial field value. Restored items are resolved in any order,
+     * this one puts them back where they were.
+     */
+    restoreOrder: string[] = [];
 
     /** @param opts.maxFiles - 0/falsy means unlimited */
     constructor({ maxFiles = 0 }: { maxFiles?: number | string } = {}) {
@@ -87,9 +92,57 @@ export class Selection {
             return null;
         }
 
-        this.items.push(stored);
+        this.items.splice(this._insertIndex(stored.id), 0, stored);
 
         return stored;
+    }
+
+    /**
+     * Where a new item goes: to the end, unless it's from the initial value.
+     * Then it goes before the first restored item that followed it there.
+     */
+    _insertIndex(id: string): number {
+        const position = this.restoreOrder.indexOf(id);
+
+        if (position === -1) {
+            return this.items.length;
+        }
+
+        return this._restoredPosition(
+            position,
+            this.items.map((item) => item.id),
+        );
+    }
+
+    /**
+     * Index in `ids` before the first ID that follows `position` in the
+     * initial value, the end of `ids` if there is none.
+     */
+    _restoredPosition(position: number, ids: string[]): number {
+        const next = ids.findIndex((id) => this.restoreOrder.indexOf(id) > position);
+
+        return next === -1 ? ids.length : next;
+    }
+
+    /**
+     * Put the items into the given order. IDs that are not selected are
+     * ignored, items that are not mentioned keep their order at the end.
+     *
+     * @returns whether the order has changed
+     */
+    reorder(ids: string[]): boolean {
+        const rank = (item: Item) => {
+            const idx = ids.indexOf(item.id);
+
+            return idx === -1 ? ids.length : idx;
+        };
+        // the sort is stable: the items that are not mentioned keep their order
+        const sorted = [...this.items].sort((a, b) => rank(a) - rank(b));
+        const changed = sorted.some((item, idx) => item !== this.items[idx]);
+
+        this.items = sorted;
+
+        return changed;
     }
 
     /**
@@ -175,15 +228,16 @@ export class Selection {
     // ---- field value -----------------------------------------------
 
     /**
-     * IDs for the field value: saved files in the display order, followed
-     * by the ones we haven't managed to resolve yet.
+     * IDs for the field value: saved files in the display order. The ones
+     * we haven't managed to resolve yet keep their place from the initial
+     * value.
      */
     ids(): string[] {
         const ids = this.items.filter((item) => item.uploaded).map((item) => item.id);
 
-        this.restoring.forEach((id) => {
-            if (!ids.includes(id)) {
-                ids.push(id);
+        this.restoreOrder.forEach((id, position) => {
+            if (this.restoring.has(id) && !ids.includes(id)) {
+                ids.splice(this._restoredPosition(position, ids), 0, id);
             }
         });
 
@@ -192,6 +246,7 @@ export class Selection {
 
     startRestore(ids: string[]): void {
         ids.forEach((id) => this.restoring.add(String(id)));
+        this.restoreOrder = ids.map(String);
     }
 
     finishRestore(id: string): void {

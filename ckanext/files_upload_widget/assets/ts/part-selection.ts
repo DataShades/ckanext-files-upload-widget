@@ -235,7 +235,16 @@ export class SelectionPart {
             return null;
         }
 
-        this.selectedFilesContainer.append($(views.selectedItem(stored, this.viewContext)));
+        // restored items are resolved in any order, but keep their place
+        const el = $(views.selectedItem(stored, this.viewContext));
+        const next = this.state.items[this.state.items.indexOf(stored) + 1];
+        const nextEl = next ? this._getFileItemById(next.id) : $();
+
+        if (nextEl.length) {
+            nextEl.before(el);
+        } else {
+            this.selectedFilesContainer.append(el);
+        }
 
         return stored;
     }

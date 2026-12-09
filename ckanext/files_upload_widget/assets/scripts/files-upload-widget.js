@@ -304,6 +304,8 @@
 		const removeTitle = ctx.t("Remove");
 		const uploadLabel = ctx.t("Upload %(name)s", { name: item.name });
 		const removeLabel = ctx.t("Remove %(name)s", { name: item.name });
+		const moveTitle = ctx.t("Drag or use the arrow keys to change the order");
+		const moveLabel = ctx.t("Move %(name)s", { name: item.name });
 		return `<li
         class="fuw-selected-files--file-item-wrapper fuw-selected-file"
         fuw-file-name="${escapeHtml(item.name)}"
@@ -313,6 +315,7 @@
         fuw-file-uploaded="${!!item.uploaded}"
         fuw-file-uploading="${!!item.uploading}"
         >
+        <button type="button" class="fuw-selected-files--handle" title="${escapeHtml(moveTitle)}" aria-label="${escapeHtml(moveLabel)}"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></button>
         <div class="fuw-selected-files--file-preview">
             <div class="file-tile--file-icon">
                 ${preview ? `<object data="${escapeHtml(preview)}" type="${escapeHtml(contentType)}"></object>` : `<i class="${iconForContentType(contentType)}"></i>`}
@@ -692,6 +695,109 @@
 			return true;
 		}
 	};
+	// ckanext/files_upload_widget/assets/ts/part-reorder.ts
+	/**
+	* Changing the order of the selected files: dragging an item by its handle
+	* or moving it with the arrow keys. The order of the saved files is the
+	* order of the IDs in the field value.
+	*
+	* The drag uses pointer events, not the HTML drag and drop: it works the same
+	* for a mouse, a pen and a finger, and doesn't conflict with dropping files
+	* into the widget. The item follows the pointer in the DOM, the state is
+	* updated once the item is dropped.
+	*
+	* Methods of the `file-upload-widget` CKAN module, see widget.ts.
+	*/
+	/** Distance from the edge of the list, that scrolls it during a drag, px */
+	var SCROLL_EDGE = 40;
+	var SCROLL_STEP = 10;
+	var ReorderPart = class {
+		_onReorderStart(e) {
+			const original = e.originalEvent;
+			if ((original?.button ?? 0) !== 0 || this.state.single || this.reorderDrag) return;
+			const handle = e.currentTarget;
+			const fileEl = $(handle).closest(this.const.selectedFileItem);
+			e.preventDefault();
+			if (original?.pointerId !== void 0) handle.setPointerCapture?.(original.pointerId);
+			this.reorderDrag = {
+				el: fileEl,
+				nextEl: fileEl.get(0).nextElementSibling
+			};
+			fileEl.addClass("fuw-dragging");
+			const ns = this._reorderNamespace();
+			$(document).on(`pointermove${ns}`, (ev) => this._onReorderMove(ev)).on(`pointerup${ns} pointercancel${ns}`, (ev) => this._onReorderEnd(ev));
+		}
+		/** jQuery event namespace of the document listeners of this widget */
+		_reorderNamespace() {
+			return `.fuwReorder${this.options.instanceId}`;
+		}
+		_onReorderMove(e) {
+			const drag = this.reorderDrag;
+			if (!drag) return;
+			const y = e.originalEvent?.clientY ?? 0;
+			this._scrollListDuringDrag(y);
+			const before = this.selectedFilesContainer.children(this.const.selectedFileItem).not(drag.el).toArray().find((el) => {
+				const rect = el.getBoundingClientRect();
+				return y < rect.top + rect.height / 2;
+			});
+			const dragged = drag.el.get(0);
+			if (before) {
+				if (dragged.nextElementSibling !== before) before.before(dragged);
+			} else if (dragged.nextElementSibling) this.selectedFilesContainer.append(dragged);
+		}
+		_scrollListDuringDrag(y) {
+			const list = this.selectedFilesContainer.get(0);
+			if (!list) return;
+			const rect = list.getBoundingClientRect();
+			if (y < rect.top + SCROLL_EDGE) list.scrollTop -= SCROLL_STEP;
+			else if (y > rect.bottom - SCROLL_EDGE) list.scrollTop += SCROLL_STEP;
+		}
+		_onReorderEnd(e) {
+			const drag = this.reorderDrag;
+			if (!drag) return;
+			this.reorderDrag = null;
+			drag.el.removeClass("fuw-dragging");
+			$(document).off(this._reorderNamespace());
+			if (e.type === "pointercancel") {
+				if (drag.nextEl && drag.nextEl.parentNode) drag.nextEl.before(drag.el.get(0));
+				else this.selectedFilesContainer.append(drag.el);
+				return;
+			}
+			this._commitOrder(drag.el);
+		}
+		/** Arrow keys move the item by one position, Home/End to the edges. */
+		_onReorderKeydown(e) {
+			const fileEl = $(e.currentTarget).closest(this.const.selectedFileItem);
+			const all = this.selectedFilesContainer.children(this.const.selectedFileItem);
+			const idx = all.index(fileEl);
+			const target = {
+				ArrowUp: idx - 1,
+				ArrowDown: idx + 1,
+				Home: 0,
+				End: all.length - 1
+			}[e.key];
+			if (target === void 0) return;
+			e.preventDefault();
+			if (target < 0 || target >= all.length || target === idx) return;
+			if (target < idx) all.eq(target).before(fileEl);
+			else all.eq(target).after(fileEl);
+			e.currentTarget.focus();
+			fileEl.get(0).scrollIntoView?.({ block: "nearest" });
+			this._commitOrder(fileEl);
+		}
+		/** Take the order from the list and save it into the state and the field value. */
+		_commitOrder(fileEl) {
+			const all = this.selectedFilesContainer.children(this.const.selectedFileItem);
+			const ids = all.toArray().map((el) => el.getAttribute(this.const.attrFileId) || "");
+			if (!this.state.reorder(ids)) return;
+			this._updateFileIdsInput();
+			this._announce(_("%(name)s, position %(position)s of %(total)s", {
+				name: fileEl.attr(this.const.attrFileName) || "",
+				position: all.index(fileEl) + 1,
+				total: all.length
+			}));
+		}
+	};
 	// ckanext/files_upload_widget/assets/ts/state.ts
 	/**
 	* The state of the widget: which files are selected, which of them are
@@ -703,6 +809,7 @@
 		constructor({ maxFiles = 0 } = {}) {
 			this.items = [];
 			this.restoring = /* @__PURE__ */ new Set();
+			this.restoreOrder = [];
 			this.maxFiles = Number(maxFiles) || 1e400;
 			this.single = this.maxFiles === 1;
 		}
@@ -738,8 +845,41 @@
 				id: String(item.id)
 			};
 			if (this.isDuplicate(stored)) return null;
-			this.items.push(stored);
+			this.items.splice(this._insertIndex(stored.id), 0, stored);
 			return stored;
+		}
+		/**
+		* Where a new item goes: to the end, unless it's from the initial value.
+		* Then it goes before the first restored item that followed it there.
+		*/
+		_insertIndex(id) {
+			const position = this.restoreOrder.indexOf(id);
+			if (position === -1) return this.items.length;
+			return this._restoredPosition(position, this.items.map((item) => item.id));
+		}
+		/**
+		* Index in `ids` before the first ID that follows `position` in the
+		* initial value, the end of `ids` if there is none.
+		*/
+		_restoredPosition(position, ids) {
+			const next = ids.findIndex((id) => this.restoreOrder.indexOf(id) > position);
+			return next === -1 ? ids.length : next;
+		}
+		/**
+		* Put the items into the given order. IDs that are not selected are
+		* ignored, items that are not mentioned keep their order at the end.
+		*
+		* @returns whether the order has changed
+		*/
+		reorder(ids) {
+			const rank = (item) => {
+				const idx = ids.indexOf(item.id);
+				return idx === -1 ? ids.length : idx;
+			};
+			const sorted = [...this.items].sort((a, b) => rank(a) - rank(b));
+			const changed = sorted.some((item, idx) => item !== this.items[idx]);
+			this.items = sorted;
+			return changed;
 		}
 		/**
 		* Remove an item. Items that are being uploaded cannot be removed.
@@ -798,18 +938,20 @@
 			return removed;
 		}
 		/**
-		* IDs for the field value: saved files in the display order, followed
-		* by the ones we haven't managed to resolve yet.
+		* IDs for the field value: saved files in the display order. The ones
+		* we haven't managed to resolve yet keep their place from the initial
+		* value.
 		*/
 		ids() {
 			const ids = this.items.filter((item) => item.uploaded).map((item) => item.id);
-			this.restoring.forEach((id) => {
-				if (!ids.includes(id)) ids.push(id);
+			this.restoreOrder.forEach((id, position) => {
+				if (this.restoring.has(id) && !ids.includes(id)) ids.splice(this._restoredPosition(position, ids), 0, id);
 			});
 			return ids;
 		}
 		startRestore(ids) {
 			ids.forEach((id) => this.restoring.add(String(id)));
+			this.restoreOrder = ids.map(String);
 		}
 		finishRestore(id) {
 			this.restoring.delete(String(id));
@@ -987,7 +1129,11 @@
 				});
 				return null;
 			}
-			this.selectedFilesContainer.append($(selectedItem(stored, this.viewContext)));
+			const el = $(selectedItem(stored, this.viewContext));
+			const next = this.state.items[this.state.items.indexOf(stored) + 1];
+			const nextEl = next ? this._getFileItemById(next.id) : $();
+			if (nextEl.length) nextEl.before(el);
+			else this.selectedFilesContainer.append(el);
 			return stored;
 		}
 		_revokePreview(item) {
@@ -1225,6 +1371,7 @@
 		fileProgressContainer: ".fuw-selected-files--progress",
 		uploadedFilesCounter: ".fuw-uploaded-files-counter",
 		selectedFileControl: ".fuw-selected-files--file-control",
+		reorderHandle: ".fuw-selected-files--handle",
 		attrFileName: "fuw-file-name",
 		attrFileId: "fuw-file-id",
 		attrFileSize: "fuw-file-size",
@@ -1268,6 +1415,7 @@
 			this.galleryRequest = 0;
 			this.searchTimer = void 0;
 			this._returnFocusTo = null;
+			this.reorderDrag = null;
 			this.fileAdapter = new this.sandbox.files.adapters.Standard({ uploadAction: this.options.uploadAction });
 			this.urlAdapter = new this.sandbox.files.adapters.Standard({ uploadAction: this.options.uploadLinkAction });
 			this._findElements();
@@ -1289,6 +1437,7 @@
 			this.el.off("paste", bound(this._onPaste));
 			this.el.off("focusin", bound(this._bindStatus));
 			this.el.closest("form").off("submit", bound(this._onFormSubmit));
+			$(document).off(this._reorderNamespace());
 		}
 		_bindStatus() {
 			bindRegion(this.statusEl.get(0));
@@ -1355,6 +1504,8 @@
 			this.el.closest("form").on("submit", bound(this._onFormSubmit));
 			this.selectionWindow.on("click", ".file-tile--file-remove", bound(this._onRemoveSelectedFile));
 			this.selectionWindow.on("click", ".file-tile--file-upload", bound(this._onUploadSelectedFile));
+			this.selectionWindow.on("pointerdown", this.const.reorderHandle, bound(this._onReorderStart));
+			this.selectionWindow.on("keydown", this.const.reorderHandle, bound(this._onReorderKeydown));
 			this.mediaFilesContainer.on("change", "li.files--file-item input", bound(this._onMediaFileCheck));
 			this.el.on("paste", bound(this._onPaste));
 			this.dropZoneArea.on("drop", bound(this._onDropFile));
@@ -1377,7 +1528,8 @@
 		NavigationPart,
 		SelectionPart,
 		UploadPart,
-		GalleryPart
+		GalleryPart,
+		ReorderPart
 	];
 	/** Methods of all the parts, refusing a name that is defined twice */
 	function collectMethods() {

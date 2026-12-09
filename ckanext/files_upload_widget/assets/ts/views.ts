@@ -34,6 +34,8 @@ export function selectedItem(item: Item, ctx: ViewContext): string {
     const removeTitle = ctx.t("Remove");
     const uploadLabel = ctx.t("Upload %(name)s", { name: item.name });
     const removeLabel = ctx.t("Remove %(name)s", { name: item.name });
+    const moveTitle = ctx.t("Drag or use the arrow keys to change the order");
+    const moveLabel = ctx.t("Move %(name)s", { name: item.name });
 
     return `<li
         class="fuw-selected-files--file-item-wrapper fuw-selected-file"
@@ -44,6 +46,7 @@ export function selectedItem(item: Item, ctx: ViewContext): string {
         fuw-file-uploaded="${!!item.uploaded}"
         fuw-file-uploading="${!!item.uploading}"
         >
+        <button type="button" class="fuw-selected-files--handle" title="${escapeHtml(moveTitle)}" aria-label="${escapeHtml(moveLabel)}"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></button>
         <div class="fuw-selected-files--file-preview">
             <div class="file-tile--file-icon">
                 ${

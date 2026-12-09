@@ -82,7 +82,7 @@ class FakeAdapter extends EventTarget {
  * @param {Object} opts.options - module options
  * @param {String} opts.accept
  * @param {String} opts.value - initial field value
- * @param {Function} opts.api - (action, query) => {result}|{error} for GET calls
+ * @param {Function} opts.api - (action, query) => {result}|{error}|{pending}, or a promise of it, for GET calls
  * @param {Boolean} opts.ckanToast - CKAN >= 2.12 has `ckan.toast`, 2.11 doesn't
  */
 export async function setup({ options = {}, accept = "*", value = "", api, ckanToast: hasCkanToast = true } = {}) {
@@ -135,10 +135,11 @@ export async function setup({ options = {}, accept = "*", value = "", api, ckanT
                 if (resp.pending) {
                     return; // the request never completes
                 }
-                if (resp.error) {
-                    fail({ responseJSON: { error: resp.error } });
+                const answer = (r) => (r.error ? fail({ responseJSON: { error: r.error } }) : ok(r));
+                if (typeof resp.then === "function") {
+                    resp.then(answer); // completes when the test decides
                 } else {
-                    ok(resp);
+                    answer(resp);
                 }
             },
         },

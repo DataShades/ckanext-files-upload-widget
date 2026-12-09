@@ -61,14 +61,44 @@ test("markUploaded swaps the id and drops the local file", () => {
     assert.strictEqual(s.markUploaded("missing", { id: "x" }), null);
 });
 
-test("ids() keeps the order and appends the unresolved ones once", () => {
+test("ids() keeps the order; the unresolved ones keep their place from the initial value", () => {
     const s = new Selection();
     s.add(item("b", { uploaded: true }));
     s.add(item("local"));
     s.add(item("a", { uploaded: true }));
     s.startRestore(["z", "a"]);
 
-    assert.deepStrictEqual(s.ids(), ["b", "a", "z"]);
+    // z was before a in the initial value
+    assert.deepStrictEqual(s.ids(), ["b", "z", "a"]);
+});
+
+test("restored items take their place from the initial value, whatever order they come in", () => {
+    const s = new Selection();
+    s.startRestore(["a", "b", "c", "d"]);
+
+    for (const id of ["c", "a", "d"]) {
+        s.finishRestore(id);
+        s.add(item(id, { uploaded: true }));
+    }
+    assert.deepStrictEqual(s.items.map((i) => i.id), ["a", "c", "d"]);
+    // b is not resolved yet, but stays between a and c
+    assert.deepStrictEqual(s.ids(), ["a", "b", "c", "d"]);
+
+    // new files go to the end
+    s.add(item("new", { uploaded: true }));
+    assert.deepStrictEqual(s.ids(), ["a", "b", "c", "d", "new"]);
+});
+
+test("reorder() follows the given ids and keeps the rest at the end", () => {
+    const s = new Selection();
+    ["a", "b", "c", "d"].forEach((id) => s.add(item(id, { uploaded: id !== "c" })));
+
+    assert.strictEqual(s.reorder(["d", "unknown", "b", "a"]), true);
+    assert.deepStrictEqual(s.items.map((i) => i.id), ["d", "b", "a", "c"]);
+    // unsaved items are moved too, but don't get into the value
+    assert.deepStrictEqual(s.ids(), ["d", "b", "a"]);
+
+    assert.strictEqual(s.reorder(["d", "b", "a", "c"]), false);
 });
 
 test("discardUnsaved keeps saved files and the ones in progress", () => {

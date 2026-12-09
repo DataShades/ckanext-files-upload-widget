@@ -772,3 +772,143 @@ test("single file: the value that is still loading doesn't come back", async () 
     assert.ok(!w.mod.state.restoring.has("late"));
     assert.deepStrictEqual(names(w), ["new.txt"]);
 });
+
+// ---- reordering ------------------------------------------------------
+
+const savedFiles = (value) =>
+    setup({
+        value,
+        api: (_action, q) => {
+            const id = new URLSearchParams(q).get("id");
+
+            return { result: { id, name: `${id}.txt`, size: 5, content_type: "text/plain" } };
+        },
+    });
+
+const value = (w) => w.root.find(".fuw-value-input").val();
+const handle = (w, idx) => items(w).eq(idx).find(".fuw-selected-files--handle");
+
+const key = (w, idx, name) => {
+    const e = new w.window.KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+    handle(w, idx)[0].dispatchEvent(e);
+
+    return e.defaultPrevented;
+};
+
+// jsdom has no layout: every item is 50px high, one under another
+const stubLayout = (w) => {
+    w.root.find(".fuw-selected-files--list")[0].getBoundingClientRect = () => ({ top: 0, bottom: 1000 });
+    items(w).each((_i, el) => {
+        el.getBoundingClientRect = () => {
+            const top = Array.from(el.parentNode.children).indexOf(el) * 50;
+
+            return { top, bottom: top + 50, height: 50 };
+        };
+    });
+};
+
+const pointer = (w, target, type, clientY) =>
+    target.dispatchEvent(new w.window.MouseEvent(type, { clientY, button: 0, bubbles: true, cancelable: true }));
+
+test("arrow keys move a file and the field value follows", async () => {
+    const w = await savedFiles("a,b,c");
+
+    assert.ok(key(w, 0, "ArrowDown"));
+    assert.deepStrictEqual(names(w), ["b.txt", "a.txt", "c.txt"]);
+    assert.strictEqual(value(w), "b,a,c");
+    assert.strictEqual(status(w), "a.txt, position 2 of 3");
+    // the moved item keeps the focus
+    assert.strictEqual(active(w), handle(w, 1)[0]);
+
+    key(w, 1, "End");
+    assert.strictEqual(value(w), "b,c,a");
+
+    key(w, 2, "Home");
+    assert.strictEqual(value(w), "a,b,c");
+
+    // nothing above the first one; other keys are not touched
+    assert.ok(key(w, 0, "ArrowUp"));
+    assert.ok(!key(w, 0, "x"));
+    assert.strictEqual(value(w), "a,b,c");
+});
+
+test("a file is dragged by its handle to a new place", async () => {
+    const w = await savedFiles("a,b,c");
+    stubLayout(w);
+    const doc = w.window.document;
+
+    pointer(w, handle(w, 0)[0], "pointerdown", 25);
+    assert.ok(items(w).eq(0).hasClass("fuw-dragging"));
+
+    // below the middle of c: to the end
+    pointer(w, doc, "pointermove", 130);
+    assert.deepStrictEqual(names(w), ["b.txt", "c.txt", "a.txt"]);
+    // the value changes only on drop
+    assert.strictEqual(value(w), "a,b,c");
+
+    // above the middle of c: between b and c
+    pointer(w, doc, "pointermove", 70);
+    assert.deepStrictEqual(names(w), ["b.txt", "a.txt", "c.txt"]);
+
+    pointer(w, doc, "pointerup", 70);
+    assert.strictEqual(value(w), "b,a,c");
+    assert.strictEqual(w.root.find(".fuw-dragging").length, 0);
+
+    // the drag is over: moving the pointer changes nothing
+    pointer(w, doc, "pointermove", 0);
+    assert.deepStrictEqual(names(w), ["b.txt", "a.txt", "c.txt"]);
+});
+
+test("a cancelled drag puts the file back", async () => {
+    const w = await savedFiles("a,b,c");
+    stubLayout(w);
+    const doc = w.window.document;
+
+    pointer(w, handle(w, 1)[0], "pointerdown", 75);
+    pointer(w, doc, "pointermove", 0);
+    assert.deepStrictEqual(names(w), ["b.txt", "a.txt", "c.txt"]);
+
+    pointer(w, doc, "pointercancel", 0);
+    assert.deepStrictEqual(names(w), ["a.txt", "b.txt", "c.txt"]);
+    assert.strictEqual(value(w), "a,b,c");
+});
+
+test("files that are not uploaded can be reordered, but stay out of the value", async () => {
+    const w = await savedFiles("a,b");
+    w.mod._addLocalFiles([w.makeFile("local.txt")]);
+
+    key(w, 2, "Home");
+    assert.deepStrictEqual(names(w), ["local.txt", "a.txt", "b.txt"]);
+    assert.deepStrictEqual(Array.from(w.mod.state.items, (i) => i.name), ["local.txt", "a.txt", "b.txt"]);
+    assert.strictEqual(value(w), "a,b");
+});
+
+test("saved files keep their order however the server answers", async () => {
+    const answers = {};
+    const w = await setup({
+        value: "a,b,c",
+        api: (_action, q) => {
+            const id = new URLSearchParams(q).get("id");
+
+            return new Promise((resolve) => {
+                answers[id] = () => resolve({ result: { id, name: `${id}.txt`, size: 5, content_type: "text/plain" } });
+            });
+        },
+    });
+
+    for (const id of ["c", "a", "b"]) {
+        answers[id]();
+        await w.settle();
+    }
+
+    assert.deepStrictEqual(names(w), ["a.txt", "b.txt", "c.txt"]);
+    assert.strictEqual(value(w), "a,b,c");
+});
+
+test("single file: there is nothing to drag", async () => {
+    const w = await setup({ options: { maxFiles: 1 } });
+    w.mod._addLocalFiles([w.makeFile("a.txt")]);
+
+    pointer(w, handle(w, 0)[0], "pointerdown", 0);
+    assert.strictEqual(w.root.find(".fuw-dragging").length, 0);
+});

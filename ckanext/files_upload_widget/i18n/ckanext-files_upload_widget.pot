@@ -42,6 +42,11 @@ msgstr ""
 msgid "You have reached the maximum number of files (%(limit)s)."
 msgstr ""
 
+#: ckanext/files_upload_widget/assets/ts/part-reorder.ts:186
+#, python-format
+msgid "%(name)s, position %(position)s of %(total)s"
+msgstr ""
+
 #: ckanext/files_upload_widget/assets/ts/part-selection.ts:113
 #, python-format
 msgid ""
@@ -62,20 +67,20 @@ msgstr ""
 msgid "File has already been selected."
 msgstr ""
 
-#: ckanext/files_upload_widget/assets/ts/part-selection.ts:308
+#: ckanext/files_upload_widget/assets/ts/part-selection.ts:317
 msgid "Some files are not uploaded"
 msgstr ""
 
-#: ckanext/files_upload_widget/assets/ts/part-selection.ts:309
+#: ckanext/files_upload_widget/assets/ts/part-selection.ts:318
 msgid "Upload or remove the selected files before saving the form."
 msgstr ""
 
-#: ckanext/files_upload_widget/assets/ts/part-selection.ts:367
+#: ckanext/files_upload_widget/assets/ts/part-selection.ts:376
 #, python-format
 msgid "File with id %(id)s was not found."
 msgstr ""
 
-#: ckanext/files_upload_widget/assets/ts/part-selection.ts:371
+#: ckanext/files_upload_widget/assets/ts/part-selection.ts:380
 #, python-format
 msgid "File with id %(id)s cannot be loaded."
 msgstr ""
@@ -111,7 +116,16 @@ msgstr ""
 msgid "Remove %(name)s"
 msgstr ""
 
-#: ckanext/files_upload_widget/assets/ts/views.ts:78
+#: ckanext/files_upload_widget/assets/ts/views.ts:37
+msgid "Drag or use the arrow keys to change the order"
+msgstr ""
+
+#: ckanext/files_upload_widget/assets/ts/views.ts:38
+#, python-format
+msgid "Move %(name)s"
+msgstr ""
+
+#: ckanext/files_upload_widget/assets/ts/views.ts:81
 #, python-format
 msgid "Upload progress of %(name)s"
 msgstr ""
