@@ -1,0 +1,113 @@
+name: Tests
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Ruff Check
+        uses: astral-sh/ruff-action@v4.1.0
+
+  typing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install requirements
+        run: pip install "ckan[requirements]" -e ".[dev]"
+
+      - name: Check types
+        run: pyright
+
+  test:
+    strategy:
+      matrix:
+        # ckan/ckan-dev publishes one Python build per CKAN release: 2.12
+        # ships on Python 3.14, 2.11 on 3.10.
+        include:
+          - ckan-version: "2.12"
+            python-version: "3.14"
+          - ckan-version: "2.11"
+            python-version: "3.10"
+      fail-fast: false
+
+    name: CKAN ${{ matrix.ckan-version }}
+    runs-on: ubuntu-latest
+    container:
+      # The CKAN version tag of the Solr and Postgres containers must match
+      # the one of the container the tests run on.
+      image: ckan/ckan-dev:${{ matrix.ckan-version }}-py${{ matrix.python-version }}
+      options: --user root
+
+    services:
+      solr:
+        image: ckan/ckan-solr:${{ matrix.ckan-version }}-solr9
+
+      postgres:
+        image: ckan/ckan-postgres-dev:${{ matrix.ckan-version }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+
+      redis:
+        image: redis:7
+
+    env:
+      CKAN_SQLALCHEMY_URL: postgresql://ckan_default:pass@postgres/ckan_test
+      CKAN_DATASTORE_WRITE_URL: postgresql://datastore_write:pass@postgres/datastore_test
+      CKAN_DATASTORE_READ_URL: postgresql://datastore_read:pass@postgres/datastore_test
+      CKAN_SOLR_URL: http://solr:8983/solr/ckan
+      CKAN_REDIS_URL: redis://redis:6379/1
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install requirements
+        run: pip install -e ".[test]"
+
+      - name: Setup test configuration
+        run: |
+          # Replace default path to CKAN core config file with the one on the container
+          sed -i -e 's/use = config:.*/use = config:\/srv\/app\/src\/ckan\/test-core.ini/' test.ini
+          # test.ini builds the storage URL from ckan.redis.url when the file is read, so it
+          # stays on localhost even though CKAN_REDIS_URL points at the redis service
+          sed -i -e 's#%(ckan.redis.url)s#redis://redis:6379/1#' test.ini
+
+      - name: Initialize DB
+        run: ckan -c test.ini db init
+
+      - name: Run tests
+        run: pytest --ckan-ini=test.ini --cov --cov-report=xml --disable-warnings
+
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm test

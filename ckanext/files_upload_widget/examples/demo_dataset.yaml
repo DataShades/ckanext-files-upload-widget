@@ -1,0 +1,91 @@
+# A dataset schema to try the widget by hand. Use it in ckan.ini:
+#
+#   ckan.plugins = scheming_datasets files files_upload_widget
+#   scheming.dataset_schemas = ckanext.files_upload_widget:examples/demo_dataset.yaml
+#
+# Every `files_upload_widget.html` field stores a comma-separated list of file IDs.
+scheming_version: 2
+dataset_type: dataset
+about: Dataset schema with the file upload widget, to test its options.
+
+dataset_fields:
+
+- field_name: title
+  label: Title
+  preset: title
+  form_placeholder: eg. A descriptive title
+
+- field_name: name
+  label: URL
+  preset: dataset_slug
+  form_placeholder: eg. my-dataset
+
+- field_name: notes
+  label: Description
+  form_snippet: markdown.html
+
+- field_name: tag_string
+  label: Tags
+  preset: tag_string_autocomplete
+
+- field_name: owner_org
+  label: Organization
+  preset: dataset_organization
+
+# One image: the limit, `accept` for the file dialog and for drag and drop,
+# no import by URL.
+- field_name: cover_image
+  label: Cover image
+  form_snippet: files_upload_widget.html
+  display_snippet: files_upload_widget.html
+  accept: image/*
+  help_text: A single image. Try dropping a non-image file on it, or a second image.
+  form_attrs:
+    data-module-max-files: 1
+    data-module-disable-url: true
+
+# A few documents: `accept` with extensions and a limit; the gallery is on.
+- field_name: documents
+  label: Documents
+  form_snippet: files_upload_widget.html
+  display_snippet: files_upload_widget.html
+  accept: .pdf,.doc,.docx,.odt
+  help_text: Up to 3 documents (PDF, Word, ODT).
+  form_attrs:
+    data-module-max-files: 3
+    data-module-disable-url: true
+
+# Everything on: no limit, any type, import by URL and the media gallery.
+- field_name: attachments
+  label: Attachments
+  form_snippet: files_upload_widget.html
+  display_snippet: files_upload_widget.html
+  help_text: Any number of files of any type. A URL is stored as a link.
+
+# A single data file: `accept` with extensions, URL import and the gallery are on.
+- field_name: data_dictionary
+  label: Data dictionary
+  form_snippet: files_upload_widget.html
+  display_snippet: files_upload_widget.html
+  accept: .csv,.xlsx,.json
+  form_attrs:
+    data-module-max-files: 1
+    data-module-disable-url: false
+    data-module-disable-media: false
+
+resource_fields:
+
+- field_name: url
+  label: URL
+  preset: resource_url_upload
+
+- field_name: name
+  label: Name
+
+- field_name: description
+  label: Description
+  form_snippet: markdown.html
+
+- field_name: format
+  label: Format
+  preset: resource_format_autocomplete

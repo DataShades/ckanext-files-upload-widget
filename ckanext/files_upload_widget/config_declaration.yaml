@@ -1,0 +1,13 @@
+version: 1
+groups:
+  - annotation: ckanext-files-upload-widget
+    options:
+      - key: ckanext.files_upload_widget.storage
+        editable: true
+        default: default
+        description: Name of the ckanext-files storage that receives files uploaded from the user's device.
+
+      - key: ckanext.files_upload_widget.link_storage
+        editable: true
+        default: link
+        description: Name of the ckanext-files storage that registers files imported by URL.

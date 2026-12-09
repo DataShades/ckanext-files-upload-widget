@@ -1,0 +1,20 @@
+from __future__ import annotations
+
+from typing_extensions import override
+
+import ckan.plugins as p
+import ckan.plugins.toolkit as tk
+
+
+@tk.blanket.helpers
+@tk.blanket.actions
+@tk.blanket.auth_functions
+@tk.blanket.config_declarations
+class FilesUploadWidgetPlugin(p.IConfigurer, p.SingletonPlugin):
+    # IConfigurer
+
+    @override
+    def update_config(self, config: tk.CKANConfig) -> None:
+        tk.add_template_directory(config, "templates")
+        tk.add_public_directory(config, "public")
+        tk.add_resource("assets", "files_upload_widget")

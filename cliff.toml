@@ -1,0 +1,37 @@
+[changelog]
+# Tera template to format release notes
+body = """
+{% if version %}\
+    ## [{{ version }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{% else %}\
+    ## [unreleased]
+{% endif %}\
+{% for group, commits in commits | group_by(attribute="group") %}
+    ### {{ group | striptags | trim | upper_first }}
+    {% for commit in commits %}
+        - {% if commit.scope %}*({{ commit.scope }})* {% endif %}{{ commit.message }} ([{{ commit.id | truncate(length=7, end='') }}](https://github.com/{{ remote.github.owner }}/{{ remote.github.repo }}/commit/{{ commit.id }}))
+    {% endfor %}
+{% endfor %}
+"""
+trim = true
+
+[git]
+# Enforce Conventional Commit standards when sorting changelog entries
+conventional_commits = true
+filter_unconventional = true
+
+commit_parsers = [
+    { message = "^feat", group = "<!-- 0 -->🚀 Features" },
+    { message = "^fix", group = "<!-- 10 -->🐛 Bug Fixes" },
+    { message = "^refactor", group = "<!-- 20 -->🚜 Refactor" },
+    { message = "^doc", group = "<!-- 40 -->📚 Documentation" },
+    { message = "^perf", group = "<!-- 50 -->⚡ Performance" },
+    { message = "^test", group = "<!-- 70 -->🧪 Testing" },
+    # Skip minor chore/dependency commits
+    { message = "^chore\\(deps.*\\)", skip = true },
+    { message = ".*", group = "<!-- 90 -->💼 Other" },
+]
+
+[remote.github]
+owner = "DataShades"
+repo = "ckanext-files-upload-widget"

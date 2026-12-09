@@ -1,0 +1,26 @@
+{
+  "name": "ckanext-files-upload-widget",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "gulp build",
+    "dev": "DEBUG=1 gulp dev",
+    "test": "node --test tests-js/*.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "AGPL-3.0",
+  "devDependencies": {
+    "gulp": "^5.0.0",
+    "gulp-clean-css": "^4.3.0",
+    "gulp-if": "^3.0.0",
+    "gulp-postcss": "^10.0.0",
+    "gulp-sass": "^5.1.0",
+    "gulp-sourcemaps": "^3.0.0",
+    "gulp-touch-fd": "^2.0.0",
+    "jquery": "^3.7.1",
+    "jsdom": "^26.0.0",
+    "postcss-sort-media-queries": "^6.7.2",
+    "sass": "^1.77.1"
+  }
+}

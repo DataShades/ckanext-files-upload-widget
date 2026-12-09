@@ -1,0 +1,50 @@
+{#
+    Saved files of a `files_upload_widget.html` field: an icon or a thumbnail,
+    the name as a download link, the type, the size.
+
+    Field options:
+        display_thumbnails: false  - show an icon for images too (default: true)
+#}
+{% asset "files_upload_widget/display-css" %}
+
+{% set file_ids = h.fuw_split_ids(data[field.field_name]) %}
+{% set thumbnails = field.get('display_thumbnails', true) %}
+
+{% if file_ids %}
+    <ul class="fuw-files list-unstyled">
+        {% for file_id in file_ids %}
+            {% set file = h.fuw_file_details(file_id) %}
+
+            {% if file %}
+                {% set meta = [
+                    file.host if file.is_remote else '',
+                    file.extension,
+                    h.localised_filesize(file.size) if file.size else '',
+                ] | select | join(' · ') %}
+
+                <li class="fuw-files__item">
+                    <a class="fuw-files__preview" href="{{ file.href }}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">
+                        {% if thumbnails and file.is_image %}
+                            <img src="{{ file.href }}" alt="" loading="lazy">
+                        {% else %}
+                            <i class="{{ file.icon }}"></i>
+                        {% endif %}
+                    </a>
+
+                    <div class="fuw-files__info">
+                        <a class="fuw-files__name" href="{{ file.href }}" target="_blank" rel="noopener" title="{{ file.name }}">{{ file.name }}</a>
+                        {% if meta %}
+                            <span class="fuw-files__meta text-muted">{{ meta }}</span>
+                        {% endif %}
+                    </div>
+                </li>
+            {% else %}
+                {# the file was removed, or the ID came from another site #}
+                <li class="fuw-files__item fuw-files__item--missing text-muted" title="{{ file_id }}">
+                    <span class="fuw-files__preview"><i class="fa fa-exclamation-triangle"></i></span>
+                    <div class="fuw-files__info">{{ _("File is not available") }}</div>
+                </li>
+            {% endif %}
+        {% endfor %}
+    </ul>
+{% endif %}

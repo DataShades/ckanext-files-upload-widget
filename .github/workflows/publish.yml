@@ -1,0 +1,41 @@
+name: Publish to PyPI
+on:
+  push:
+    tags:
+      - '*.*.*' # semantic version tags, e.g. 1.0.2
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      # the tag must match the version of the package
+      - name: Validate version match
+        run: |
+          TAG_VALUE=${GITHUB_REF/refs\/tags\//}
+          TOML_VERSION=$(grep -E '^version\s?=\s?"[^"]+"' pyproject.toml | awk -F '"' '{print $2}')
+          if [ "$TAG_VALUE" != "$TOML_VERSION" ]; then
+            echo "Version mismatch: Tag is [$TAG_VALUE], but pyproject.toml is [$TOML_VERSION]"
+            exit 1
+          fi
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # mandatory for trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build package
+        run: |
+          pip install build
+          python -m build
+
+      - name: Publish distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

@@ -1,0 +1,174 @@
+[project]
+name = "ckanext-files-upload-widget"
+version = "0.1.0"
+description = "File upload widget for ckanext-files"
+readme = "README.md"
+authors = [
+    {name = "DataShades", email = "cherniavskyi.alexandr@linkdigital.com.au"}
+]
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Framework :: CKAN",
+]
+
+keywords = [ "CKAN", "files", "upload", "resource", ]
+requires-python = ">= 3.10"
+dependencies = [
+    "ckanext-files>=1.3.5",
+    "ckanext-scheming",
+    "typing_extensions",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest-ckan",
+    "pytest-cov",
+    "pytest-pretty",
+    "pytest-playwright",
+    "beautifulsoup4",
+]
+dev = [
+    "pytest-ckan",
+    "pytest-cov",
+    "pytest-pretty",
+    "pytest-playwright",
+    "beautifulsoup4",
+    "ruff",
+    "pyright",
+]
+
+[project.urls]
+Homepage = "https://github.com/DataShades/ckanext-files-upload-widget"
+
+[project.entry-points."ckan.plugins"]
+files_upload_widget = "ckanext.files_upload_widget.plugin:FilesUploadWidgetPlugin"
+
+[project.entry-points."babel.extractors"]
+ckan = "ckan.lib.extract:extract_ckan"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages]
+find = {}
+
+[tool.pytest.ini_options]
+# browser tests need a running CKAN, run them explicitly: `pytest -m e2e`
+addopts = "--ckan-ini test.ini -m 'not e2e'"
+testpaths = ["ckanext/files_upload_widget/tests"]
+markers = ["e2e: browser tests, they need a running CKAN"]
+filterwarnings = [
+    "ignore::sqlalchemy.exc.SADeprecationWarning",
+    "ignore::sqlalchemy.exc.SAWarning",
+    "ignore::DeprecationWarning",
+]
+
+[tool.coverage.run]
+branch = true
+omit = ["ckanext/files_upload_widget/tests/*"]
+source = ["ckanext/files_upload_widget"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "ANN0",  # type annotations for function arguments
+    "B",  # likely bugs and design problems
+    "BLE",  # do not catch blind exception
+    "C4",  # better list/set/dict comprehensions
+    "C90",  # McCabe complexity
+    "DTZ",  # naive datetimes
+    "E",  # pycodestyle errors
+    "W",  # pycodestyle warnings
+    "F",  # pyflakes
+    "FA",  # annotations from __future__
+    "G",  # logging format strings
+    "I",  # isort
+    "ICN",  # import conventions
+    "N",  # naming conventions
+    "D2",  # docstring formatting
+    "D4",  # docstring content
+    "PERF",  # performance anti-patterns
+    "PIE",  # misc lints
+    "PL",  # pylint
+    "PT",  # pytest style
+    "RET",  # return statements
+    "RSE",  # raise statements
+    "RUF",  # ruff-specific rules
+    "S",  # security
+    "SIM",  # simplifications
+    "T10",  # debugger statements
+    "T20",  # print statements
+    "TID",  # tidy imports
+    "TRY",  # exception handling
+    "UP",  # upgrade syntax
+]
+ignore = [
+    "RET503",  # do not force explicit `return None`
+    "N999",  # `files_upload_widget` is a fixed ckanext module name
+]
+
+[tool.ruff.lint.per-file-ignores]
+"ckanext/files_upload_widget/tests/*" = [
+    "S101",  # assert is how pytest tests are written
+    "ANN",  # fixtures and tests do not need annotations
+    "PLR2004",  # magic values in assertions
+]
+
+[tool.ruff.lint.flake8-import-conventions.aliases]
+"ckan.plugins" = "p"
+"ckan.plugins.toolkit" = "tk"
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+section-order = [
+    "future",
+    "standard-library",
+    "first-party",
+    "third-party",
+    "ckan",
+    "ckanext",
+    "self",
+    "local-folder",
+]
+
+[tool.ruff.lint.isort.sections]
+ckan = ["ckan"]
+ckanext = ["ckanext"]
+self = ["ckanext.files_upload_widget"]
+
+[tool.pyright]
+pythonVersion = "3.10"
+include = ["ckanext"]
+exclude = ["**/tests*"]
+extraPaths = [
+    "../ckan",
+    "../ckanext-files",
+    "../ckanext-scheming",
+]
+reportMissingImports = true
+reportMissingModuleSource = true
+reportMissingTypeStubs = false
+reportUnusedImport = true
+reportUnusedVariable = true
+reportDuplicateImport = true
+reportOptionalMemberAccess = true
+reportOptionalSubscript = true
+reportIncompatibleMethodOverride = true
+reportUntypedFunctionDecorator = false
+reportMissingParameterType = true
+reportUnknownParameterType = true
+reportPrivateUsage = true
+useLibraryCodeForTypes = true

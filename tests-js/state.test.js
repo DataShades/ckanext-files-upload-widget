@@ -1,0 +1,103 @@
+// The state needs no DOM at all.
+const { test } = require("node:test");
+const assert = require("node:assert");
+const { Selection } = require("../ckanext/files_upload_widget/assets/js/fuw-state.js");
+
+const item = (id, extra = {}) => ({ id, name: `${id}.txt`, size: 1, ...extra });
+
+test("limits count items and the ids still being restored", () => {
+    const s = new Selection({ maxFiles: 3 });
+    assert.strictEqual(s.slotsLeft(), 3);
+
+    s.add(item("a"));
+    s.startRestore(["x"]);
+    assert.strictEqual(s.slotsLeft(), 1);
+
+    s.finishRestore("x");
+    assert.strictEqual(s.slotsLeft(), 2);
+});
+
+test("0 means unlimited", () => {
+    assert.strictEqual(new Selection({ maxFiles: 0 }).slotsLeft(), Infinity);
+    assert.strictEqual(new Selection().slotsLeft(), Infinity);
+});
+
+test("duplicates: by id, by URL, by local file signature, by pending restore", () => {
+    const s = new Selection();
+    assert.ok(s.add(item("a", { signature: "n:1:2" })));
+    assert.strictEqual(s.add(item("a")), null);
+    assert.strictEqual(s.add(item("b", { signature: "n:1:2" })), null);
+    assert.ok(s.add(item("c", { signature: "n:1:3" })));
+
+    assert.ok(s.add({ id: "u1", name: "http://x/a", type: "url" }));
+    assert.strictEqual(s.add({ id: "u2", name: "http://x/a", type: "url" }), null);
+
+    s.startRestore(["r"]);
+    assert.strictEqual(s.add(item("r")), null);
+});
+
+test("an item that is being uploaded cannot be removed", () => {
+    const s = new Selection();
+    s.add(item("a"));
+    s.setUploading("a", true);
+    assert.strictEqual(s.remove("a"), null);
+
+    s.setUploading("a", false);
+    assert.strictEqual(s.remove("a").id, "a");
+    assert.strictEqual(s.count(), 0);
+});
+
+test("markUploaded swaps the id and drops the local file", () => {
+    const s = new Selection();
+    s.add(item("pseudo", { file: {}, previewUrl: "blob:x" }));
+    s.setUploading("pseudo", true);
+
+    const done = s.markUploaded("pseudo", { id: "real", size: 7 });
+    assert.deepStrictEqual(
+        [done.id, done.size, done.uploaded, done.uploading, done.file, done.previewUrl],
+        ["real", 7, true, false, null, null],
+    );
+    assert.strictEqual(s.find("pseudo"), null);
+    assert.strictEqual(s.markUploaded("missing", { id: "x" }), null);
+});
+
+test("ids() keeps the order and appends the unresolved ones once", () => {
+    const s = new Selection();
+    s.add(item("b", { uploaded: true }));
+    s.add(item("local"));
+    s.add(item("a", { uploaded: true }));
+    s.startRestore(["z", "a"]);
+
+    assert.deepStrictEqual(s.ids(), ["b", "a", "z"]);
+});
+
+test("discardUnsaved keeps saved files and the ones in progress", () => {
+    const s = new Selection();
+    s.add(item("saved", { uploaded: true }));
+    s.add(item("busy"));
+    s.add(item("idle"));
+    s.setUploading("busy", true);
+
+    assert.deepStrictEqual(s.discardUnsaved().map((i) => i.id), ["idle"]);
+    assert.deepStrictEqual(s.items.map((i) => i.id), ["saved", "busy"]);
+});
+
+test("parseIds trims, drops empty and repeated ids", () => {
+    assert.deepStrictEqual(Selection.parseIds(" a, b ,,a,"), ["a", "b"]);
+    assert.deepStrictEqual(Selection.parseIds(""), []);
+    assert.deepStrictEqual(Selection.parseIds(null), []);
+});
+
+test("isAccepted follows the HTML accept syntax", () => {
+    const f = (name, type = "") => ({ name, type });
+    const ok = (accept, file) => Selection.isAccepted(file, accept);
+
+    assert.ok(ok("", f("a")));
+    assert.ok(ok("*/*", f("a")));
+    assert.ok(ok("image/*", f("a.png", "image/png")));
+    assert.ok(!ok("image/*", f("a.txt", "text/plain")));
+    assert.ok(ok(".csv, .PDF", f("a.pdf")));
+    assert.ok(!ok(".csv", f("a.csv.exe")));
+    assert.ok(ok("application/pdf", f("x", "application/pdf")));
+    assert.ok(!ok("application/pdf", f("x", "application/zip")));
+});
