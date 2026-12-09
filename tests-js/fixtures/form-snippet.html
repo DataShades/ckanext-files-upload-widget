@@ -1,0 +1,115 @@
+<div
+    class="form-group control-medium file-upload-widget"
+    data-module="file-upload-widget"
+    data-module-instance-id="__WIDGET_ID__"
+    data-module-file-download-path="/file/download"
+    >
+    <label class="form-label" for="fuw-file-__WIDGET_ID__">
+        Attachments
+    </label>
+    <div class="controls">
+        <button
+            type="button"
+            class="btn btn-primary d-flex fuw-upload-btn"
+            data-bs-toggle="modal" data-bs-target="#uploadWidget-__WIDGET_ID__"
+            data-toggle="modal" data-target="#uploadWidget-__WIDGET_ID__"
+            >
+            <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
+            Upload
+            <span class="fuw-uploaded-files-counter hidden">0</span>
+        </button>
+        <input id="fuw-file-__WIDGET_ID__" type="file" multiple style="display: none" accept="*">
+        <input id="fuw-value-__WIDGET_ID__" class="fuw-value-input" type="hidden" name="attachments" value=""></div>
+    <div class="modal fade" tabindex="-1" id="uploadWidget-__WIDGET_ID__" role="dialog" aria-label="Upload files">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="fuw-icon-btn fuw-cancel-btn hidden" aria-label="Back"><i class="fa-solid fa-angles-left" aria-hidden="true"></i></button>
+                    <button type="button" class="btn btn-outline-primary btn-sm fuw-open-selected-btn hidden">Selected files: <span>0</span></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" data-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <!-- MAIN WINDOW -->
+                    <div class="fuw-main-window">
+                        <div class="fuw-main-window__dropzone">
+                            <span class="fuw-main-window__icon" aria-hidden="true"><i class="fas fa-cloud-upload-alt"></i></span>
+                            <strong class="fuw-main-window__title">Drag and drop files here</strong>
+                            <span class="fuw-main-window__subtitle">or paste an image or a URL</span>
+                            <small class="fuw-main-window__hint d-block" id="fuw-hint-__WIDGET_ID__">Any type of file is allowed.
+                            </small>
+                        </div>
+                        <div class="fuw-main-window__alternative">
+                            <p class="fuw-or">OR</p>
+                            <div class="fuw-sources">
+                                <button type="button" class="btn btn-primary btn-file-input" aria-describedby="fuw-hint-__WIDGET_ID__">
+                                    <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                                    <span>Browse files</span>
+                                </button>
+                                <button type="button" class="btn btn-primary btn-url-input">
+                                    <i class="fa-solid fa-link" aria-hidden="true"></i>
+                                    <span>URL</span>
+                                </button>
+                                <button type="button" class="btn btn-primary btn-media-input">
+                                    <i class="fa-solid fa-images" aria-hidden="true"></i>
+                                    <span>Media gallery</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- URL INPUT WINDOW -->
+                    <div class="fuw-url-input hidden">
+                        <input
+                            type="url"
+                            required
+                            disabled
+                            aria-label="Enter URL to import a file"
+                            placeholder="Enter URL to import a file" class="form-control"
+                        >
+                        <button type="button" class="btn btn-primary float-end mt-3 btn-url-import">Import</button>
+                    </div>
+                    <!-- MEDIA GALLERY WINDOW -->
+                    <div class="fuw-media-input hidden">
+                        <div class="search-input">
+                            <input
+                                aria-label="Search files..."
+                                type="search" class="form-control input-lg fuw-media-input--search"
+                                value=""
+                                autocomplete="off"
+                                placeholder="Search files..."
+                                disabled
+                            >
+                            <span class="input-group-btn">
+                                <i class="fa fa-search" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <ul class="fuw-media-input--files"></ul>
+                        <button type="button" class="btn btn-link fuw-media-input--more hidden">Load more</button>
+                        <div class="fuw-media-input--empty">
+                            <p>No files found</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer modal-footer--media hidden">
+                    <button type="button" class="btn btn-primary fuw-media-select-btn">Select <span>0</span></button>
+                    <button type="button" class="btn btn-black btn-cancel-file-select">Cancel</button>
+                </div>
+            </div>
+            <!-- SELECTED FILES -->
+            <div class="modal-content fuw-selected-files hidden">
+                <div class="modal-header">
+                    <button type="button" class="fuw-icon-btn fuw-close-selected-btn" aria-label="Back"><i class="fa-solid fa-angles-left" aria-hidden="true"></i></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" data-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <ul class="fuw-selected-files--list list-unstyled">
+                    </ul>
+                </div>
+                <div class="modal-footer modal-footer--selected">
+                    <button type="button" class="btn btn-danger fuw-discard-btn">Discard</button>
+                    <button type="button" class="btn btn-primary fuw-upload-all-btn">Upload all</button>
+                </div>
+            </div>
+        </div>
+        <div class="fuw-status" role="status" aria-live="polite" aria-atomic="true"></div>
+    </div>
+</div>

@@ -30,8 +30,17 @@ i18n-compile:  ## Compile translations(.po) into .mo files
 test-js:  ## Run tests of the JavaScript
 	npm test
 
+typecheck-js:  ## Check the types of the TypeScript sources
+	npm run typecheck
+
+watch-scripts:  ## Watch and re-build the JS bundle after every change
+	npm run watch-scripts
+
+compile-scripts:  ## Build the JS bundle from assets/ts into assets/scripts
+	npm run build-scripts
+
 watch-styles:  ## Watch and re-compile SCSS after every change
-	DEBUG=1 npx gulp dev
+	npm run watch-styles
 
 compile-styles:  ## Build production version of CSS assets
-	npx gulp build
+	npm run build-styles

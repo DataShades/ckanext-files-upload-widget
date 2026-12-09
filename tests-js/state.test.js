@@ -1,7 +1,7 @@
 // The state needs no DOM at all.
-const { test } = require("node:test");
-const assert = require("node:assert");
-const { Selection } = require("../ckanext/files_upload_widget/assets/js/fuw-state.js");
+import assert from "node:assert";
+import { test } from "vitest";
+import { Selection } from "../ckanext/files_upload_widget/assets/ts/state";
 
 const item = (id, extra = {}) => ({ id, name: `${id}.txt`, size: 1, ...extra });
 

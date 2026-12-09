@@ -1,6 +1,6 @@
 [project]
 name = "ckanext-files-upload-widget"
-version = "0.7.0"
+version = "0.8.0"
 description = "File upload widget for ckanext-files"
 readme = "README.md"
 authors = [

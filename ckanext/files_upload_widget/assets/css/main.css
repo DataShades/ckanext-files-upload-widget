@@ -214,6 +214,21 @@ outline-offset:2px
 position:absolute;
 bottom:0;
 width:100%
+}.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list .fuw-selected-files--progress progress{
+appearance:none;
+display:block;
+width:100%;
+height:4px;
+border:0;
+background:var(--bs-secondary-bg,#e9ecef);
+color:var(--bs-primary,#0d6efd)
+}.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list .fuw-selected-files--progress progress::-webkit-progress-bar{
+background:var(--bs-secondary-bg,#e9ecef)
+}.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list .fuw-selected-files--progress progress::-webkit-progress-value{
+background:var(--bs-primary,#0d6efd);
+transition:width .2s ease-in-out
+}.file-upload-widget .fuw-selected-files ul.fuw-selected-files--list .fuw-selected-files--progress progress::-moz-progress-bar{
+background:var(--bs-primary,#0d6efd)
 }.file-upload-widget .fuw-icon-btn{
 background:0 0;
 border:0;

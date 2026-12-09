@@ -1,0 +1,17 @@
+{
+    "$schema": "https://json.schemastore.org/tsconfig",
+    "compilerOptions": {
+        "target": "es2020",
+        "lib": ["es2022", "dom", "dom.iterable"],
+        "module": "preserve",
+        "noEmit": true,
+        "types": ["jquery"],
+        "strict": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": false,
+        "verbatimModuleSyntax": true,
+        "isolatedModules": true,
+        "moduleDetection": "force"
+    },
+    "include": ["ckanext/files_upload_widget/assets/ts/*.ts"]
+}

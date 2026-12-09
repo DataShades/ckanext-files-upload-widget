@@ -1,22 +1,29 @@
-// Loads the real widget source into jsdom with stubbed CKAN globals.
-const fs = require("fs");
-const path = require("path");
-const { JSDOM } = require("jsdom");
+// Runs the built bundle in jsdom, on the markup the template really renders,
+// with stubbed CKAN globals.
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { JSDOM } from "jsdom";
+import { inject } from "vitest";
 
-const JS_DIR = path.resolve(__dirname, "../ckanext/files_upload_widget/assets/js");
-// same order as in assets/webassets.yml
-const SOURCES = [
-    "fuw-utils.js",
-    "fuw-state.js",
-    "fuw-views.js",
-    "fuw-api.js",
-    "fuw-notify.js",
-    "fuw-part-navigation.js",
-    "fuw-part-selection.js",
-    "fuw-part-upload.js",
-    "fuw-part-gallery.js",
-    "file-upload-widget.js",
-].map((name) => path.join(JS_DIR, name));
+/**
+ * The form snippet rendered by CKAN, see test_form_snippet_fixture.py. It is
+ * regenerated from the template, never edited by hand.
+ */
+/** jQuery is loaded into every page as a script, like CKAN does */
+const JQUERY = readFileSync(createRequire(import.meta.url).resolve("jquery"), "utf8");
+
+const SNIPPET = readFileSync(resolve(import.meta.dirname, "fixtures/form-snippet.html"), "utf8");
+
+/** Markup of one widget: the snippet with its own ID, `accept` and value. */
+function widgetMarkup(document, id, accept, value) {
+    const holder = document.createElement("div");
+    holder.innerHTML = SNIPPET.replaceAll("__WIDGET_ID__", id);
+    holder.querySelector('input[type="file"]').setAttribute("accept", accept);
+    holder.querySelector(".fuw-value-input").setAttribute("value", value);
+
+    return holder.firstElementChild;
+}
 
 /**
  * `ckan.i18n._` of CKAN: formats the text with Jed's sprintf, so a named
@@ -35,49 +42,29 @@ function ckanI18n(text, values) {
 }
 
 /** Let the promises of the widget(API calls) settle. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+export const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// Mirrors the structure of templates/scheming/form_snippets/files_upload_widget.html
-const FIXTURE = (accept = "*", value = "") => `
-<form id="f"><div class="file-upload-widget">
-  <span class="fuw-uploaded-files-counter hidden">0</span>
-  <input type="file" multiple accept="${accept}">
-  <input class="fuw-value-input" type="hidden" name="field" value="${value}">
-  <div class="modal">
-  <div class="modal-dialog">
-  <div class="modal-content">
-  <div class="modal-header">
-    <button type="button" class="fuw-cancel-btn hidden"></button>
-    <button type="button" class="fuw-open-selected-btn hidden"><span>0</span></button>
-  </div>
-  <div class="fuw-main-window">
-    <div class="fuw-main-window__dropzone"></div>
-    <button type="button" class="btn-file-input"></button>
-    <button type="button" class="btn-url-input"></button>
-    <button type="button" class="btn-media-input"></button>
-  </div>
-  <div class="fuw-url-input hidden"><input type="url" required disabled><button type="button" class="btn-url-import"></button></div>
-  <div class="fuw-media-input hidden">
-    <input type="search" class="fuw-media-input--search" disabled>
-    <ul class="fuw-media-input--files"></ul>
-    <button type="button" class="fuw-media-input--more hidden"></button>
-    <div class="fuw-media-input--empty"></div>
-  </div>
-  <div class="modal-footer modal-footer--media hidden">
-    <button type="button" class="fuw-media-select-btn"><span>0</span></button>
-    <button type="button" class="btn-cancel-file-select"></button>
-  </div>
-  </div>
-  <div class="modal-content fuw-selected-files hidden">
-    <ul class="fuw-selected-files--list"></ul>
-    <button type="button" class="fuw-discard-btn"></button>
-    <button type="button" class="fuw-upload-all-btn"></button>
-    <button type="button" class="fuw-close-selected-btn"></button>
-  </div>
-  <div class="fuw-status" role="status"></div>
-  </div></div>
-  <button type="submit" id="submit"></button>
-</div></form>`;
+const LEVELS = { danger: "error", success: "success", warning: "warning" };
+
+/**
+ * `ckan.toast` of CKAN >= 2.12. Like the real one it puts `title` and `message`
+ * into the markup as HTML, so an injection shows up in the DOM of the tests.
+ *
+ * @returns {{toast: Function, toasts: Object[]}} the stub and the list of the shown toasts
+ */
+export function stubCkanToast(window) {
+    const toasts = [];
+    const toast = ({ type, title = "", message }) => {
+        toasts.push({ level: LEVELS[type], title, message });
+
+        const el = window.document.createElement("div");
+        el.className = "toast";
+        el.innerHTML = `<div class="toast-header"><strong>${title}</strong></div><div class="toast-body">${message}</div>`;
+        window.document.body.appendChild(el);
+    };
+
+    return { toast, toasts };
+}
 
 class FakeAdapter extends EventTarget {
     constructor(settings) {
@@ -96,36 +83,24 @@ class FakeAdapter extends EventTarget {
  * @param {String} opts.accept
  * @param {String} opts.value - initial field value
  * @param {Function} opts.api - (action, query) => {result}|{error} for GET calls
+ * @param {Boolean} opts.ckanToast - CKAN >= 2.12 has `ckan.toast`, 2.11 doesn't
  */
-async function setup({ options = {}, accept = "*", value = "", api, ckanToast: hasCkanToast = true } = {}) {
-    const dom = new JSDOM(`<!doctype html><body>${FIXTURE(accept, value)}</body>`, {
+export async function setup({ options = {}, accept = "*", value = "", api, ckanToast: hasCkanToast = true } = {}) {
+    const dom = new JSDOM(`<!doctype html><body><form id="f"><button type="submit" id="submit"></button></form></body>`, {
         runScripts: "outside-only",
         pretendToBeVisual: true,
     });
     const { window } = dom;
-    const $ = require("jquery")(window);
+    const form = window.document.getElementById("f");
+    form.prepend(widgetMarkup(window.document, "t1", accept, value));
 
-    const toasts = [];
-    const LEVELS = { danger: "error", success: "success", warning: "warning" };
-
-    /**
-     * `ckan.toast` of CKAN >= 2.12. Like the real one it puts `title` and `message`
-     * into the markup as HTML, so an injection shows up in the DOM of the tests.
-     */
-    const ckanToast = ({ type, title = "", message }) => {
-        toasts.push({ level: LEVELS[type], title, message });
-
-        const el = window.document.createElement("div");
-        el.className = "toast";
-        el.innerHTML = `<div class="toast-header"><strong>${title}</strong></div><div class="toast-body">${message}</div>`;
-        window.document.body.appendChild(el);
-    };
-    const progress = [];
+    window.eval(JQUERY);
+    const $ = window.jQuery;
+    const { toast, toasts } = stubCkanToast(window);
 
     let factory = null;
-    window.$ = window.jQuery = $;
     $.proxyAll = (obj, re) => {
-        for (const key of Object.keys(obj)) {
+        for (const key in obj) {
             if (re.test(key) && typeof obj[key] === "function") {
                 obj[key] = obj[key].bind(obj);
             }
@@ -133,25 +108,12 @@ async function setup({ options = {}, accept = "*", value = "", api, ckanToast: h
     };
     window.ckan = { module: (_name, f) => (factory = f) };
     if (hasCkanToast) {
-        window.ckan.toast = ckanToast;
+        window.ckan.toast = toast;
     }
-    window.ProgressBar = {
-        Line: class {
-            constructor(el) {
-                this.el = el;
-                this.destroyed = false;
-                progress.push(this);
-            }
-            animate() {}
-            destroy() {
-                this.destroyed = true;
-            }
-        },
-    };
     window.URL.createObjectURL = () => "blob:fake";
     window.URL.revokeObjectURL = () => {};
 
-    SOURCES.forEach((file) => window.eval(fs.readFileSync(file, "utf8")));
+    window.eval(inject("bundle"));
 
     const adapters = [];
     const calls = [];
@@ -182,34 +144,31 @@ async function setup({ options = {}, accept = "*", value = "", api, ckanToast: h
         },
     };
 
+    // what CKAN does: the properties are the prototype of the instance
     const instantiate = async (el, extra = {}) => {
-        const mod = factory($, (s) => ({ fetch: () => s }), { _: ckanI18n });
+        const properties = factory($, (s) => ({ fetch: () => s }), { _: ckanI18n });
+        const mod = Object.create(properties);
         mod.el = $(el);
         mod.sandbox = sandbox;
-        mod.options = Object.assign({}, mod.options, { instanceId: "t1" }, options, extra);
+        mod.options = Object.assign({}, properties.options, { instanceId: el.dataset.moduleInstanceId }, options, extra);
         mod.initialize();
         await settle();
 
         return mod;
     };
 
-    const mod = await instantiate(window.document.querySelector(".file-upload-widget"));
+    const mod = await instantiate(form.querySelector(".file-upload-widget"));
 
     // one more widget on the same page: the factory is evaluated once per page
     const addWidget = async () => {
-        const holder = window.document.createElement("div");
-        holder.innerHTML = FIXTURE(accept, "");
-        window.document.body.appendChild(holder);
+        const el = widgetMarkup(window.document, "t2", accept, "");
+        window.document.body.appendChild(el);
 
-        return instantiate(holder.querySelector(".file-upload-widget"), { instanceId: "t2" });
+        return instantiate(el, { instanceId: "t2" });
     };
 
-    const makeFile = (name, type = "text/plain", size = 10) => {
-        const f = new window.File([new Array(size + 1).join("x")], name, { type });
-        return f;
-    };
+    const makeFile = (name, type = "text/plain", size = 10) =>
+        new window.File([new Array(size + 1).join("x")], name, { type });
 
-    return { window, $, mod, toasts, progress, calls, adapters, makeFile, settle, addWidget, root: mod.el };
+    return { window, $, mod, toasts, calls, adapters, makeFile, settle, addWidget, root: mod.el };
 }
-
-module.exports = { setup, settle, SOURCES };

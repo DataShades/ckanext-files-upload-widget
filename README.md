@@ -214,34 +214,6 @@ The extension has a new name so it can be installed next to a ckanext-files that
 still bundles the old widget: the Python packages
 (`ckanext.file_upload_widget` and `ckanext.files_upload_widget`) do not collide.
 
-## Code layout
-
-The JS is split by responsibility and loaded in this order (`assets/webassets.yml`). There is
-no bundler: every file registers itself under `window.fuw`, and the DOM-free ones can also be
-`require`d from Node, which is how the tests use them (`npm test`).
-
-| File | Responsibility | Needs DOM |
-| --- | --- | --- |
-| `fuw-utils.js` | escaping, size/name formatting, icons | no |
-| `fuw-state.js` | `Selection`: selected files, limits, duplicates, field value, `accept` rules | no |
-| `fuw-views.js` | HTML templates (pure functions, everything is escaped) | no |
-| `fuw-api.js` | `files_file_show` / `files_file_scan` calls | no |
-| `fuw-notify.js` | toasts: `ckan.toast` on CKAN >= 2.12, a small Bootstrap 5 fallback on 2.11; escapes every message | no |
-| `fuw-part-navigation.js` | switching between the windows of the modal, the file limit | yes |
-| `fuw-part-selection.js` | local files, URLs, the list of selected files, the field value, restore, submit guard | yes |
-| `fuw-part-upload.js` | uploading through the ckanext-files adapters, progress, success/failure | yes |
-| `fuw-part-gallery.js` | loading, searching and picking from the media gallery | yes |
-| `file-upload-widget.js` | the CKAN module: options, finding elements, binding events; mixes in the parts | yes |
-
-A `fuw-part-*.js` is a factory `($, _) => ({methods})`. The module merges all of them and
-refuses to start if two parts define the same method. `bundle.test.js` fails if
-`webassets.yml` and the test harness list different scripts.
-
-Toast text is plain text: file names are user controlled and `ckan.toast` renders its text
-as HTML, so always show messages through `fuw.notify` (it escapes them), never by calling
-`ckan.toast` directly. On CKAN 2.11, which has no `ckan.toast`, `notify` builds the toast
-itself with `textContent`.
-
 ## Development
 
 ```sh
@@ -251,18 +223,24 @@ pyright
 pytest -s
 
 npm ci
-npm test              # JS tests (jsdom), the same as `make test-js`
-npm run build         # compile assets/scss/*.scss into assets/css/
-npm run dev           # the same, in watch mode with source maps
+npm test                  # JS tests (Vitest + jsdom), the same as `make test-js`
+npm run typecheck         # tsc, the same as `make typecheck-js`
+npm run build-scripts     # bundle assets/ts/ into assets/scripts/
+npm run watch-scripts     # the same, in watch mode
+npm run build-styles      # compile assets/scss/*.scss into assets/css/
+npm run watch-styles      # the same, in watch mode with source maps
+npm run build             # scripts and styles
 ```
+
+CI checks that the committed bundle is the build of the current sources.
 
 Translations: the template of the messages is
 `ckanext/files_upload_widget/i18n/ckanext-files_upload_widget.pot`. Regenerate it
 with `make i18n-extract`, start a language with `make i18n-init locale=de`, update
 catalogs with `make i18n-update` and compile them with `make i18n-compile`.
-Messages of the JavaScript are extracted too (`_()` and `t()` calls).
+Messages of the TypeScript sources are extracted too (`_()` and `t()` calls).
 
-`make help` lists the shortcuts (`test-server`, `compile-styles`, `watch-styles`, `changelog`).
+`make help` lists the shortcuts (`test-server`, `compile-scripts`, `compile-styles`, `changelog`, ...).
 
 ## License
 

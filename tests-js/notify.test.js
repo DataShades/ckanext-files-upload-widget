@@ -1,73 +1,89 @@
-const { test } = require("node:test");
-const assert = require("node:assert");
-const { setup, settle } = require("./harness");
+// @vitest-environment jsdom
+// The module is tested directly, in the DOM of jsdom; the end-to-end tests at
+// the bottom go through the bundle, like the other widget tests.
+import assert from "node:assert";
+import { beforeEach, test } from "vitest";
+import * as notify from "../ckanext/files_upload_widget/assets/ts/notify";
+import { settle, setup, stubCkanToast } from "./harness.js";
 
 const EVIL = `"><img src=x onerror=alert(1)>.txt`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const notify = (w) => w.window.fuw.notify;
 const injected = (w) => w.window.document.querySelectorAll("img, script").length;
+
+/** A clean page, with `ckan.toast`(CKAN >= 2.12) or without it(2.11). */
+const page = ({ ckanToast = true } = {}) => {
+    document.body.innerHTML = "";
+    const { toast, toasts } = stubCkanToast(window);
+    window.ckan = ckanToast ? { toast } : {};
+
+    return { window, toasts };
+};
+
+beforeEach(() => {
+    notify.options.delay = 7000;
+});
 
 // ---- CKAN >= 2.12: ckan.toast -------------------------------------------------
 
-test("ckan.toast is used when CKAN has it", async () => {
-    const w = await setup();
+test("ckan.toast is used when CKAN has it", () => {
+    const w = page();
 
-    assert.strictEqual(notify(w).usesCkanToast(), true);
-    notify(w).error({ title: "T", message: "M" });
-    notify(w).success({ message: "ok" });
-    notify(w).warning({ message: "careful" });
+    assert.strictEqual(notify.usesCkanToast(), true);
+    notify.error({ title: "T", message: "M" });
+    notify.success({ message: "ok" });
+    notify.warning({ message: "careful" });
 
     assert.deepStrictEqual(w.toasts.map((t) => t.level), ["error", "success", "warning"]);
     assert.ok(w.window.document.querySelectorAll(".toast").length === 3);
     assert.ok(!w.window.document.getElementById("fuw-toasts"), "the fallback is not built");
 });
 
-test("ckan.toast: text reaches the toast escaped, so nothing is injected", async () => {
-    const w = await setup();
+test("ckan.toast: text reaches the toast escaped, so nothing is injected", () => {
+    const w = page();
 
-    notify(w).error({ title: EVIL, message: `${EVIL} is not allowed` });
-    notify(w).success({ title: EVIL, message: "x" });
-    notify(w).warning({ title: EVIL, message: "x" });
+    notify.error({ title: EVIL, message: `${EVIL} is not allowed` });
+    notify.success({ title: EVIL, message: "x" });
+    notify.warning({ title: EVIL, message: "x" });
 
     assert.strictEqual(injected(w), 0);
     const header = w.window.document.querySelector(".toast-header strong");
     assert.strictEqual(header.textContent, EVIL, "the name is shown as text, unchanged");
 });
 
-test("the stub of ckan.toast is faithful: without our escaping it WOULD inject (why we escape)", async () => {
-    const w = await setup();
+test("the stub of ckan.toast is faithful: without our escaping it WOULD inject (why we escape)", () => {
+    const w = page();
 
     w.window.ckan.toast({ type: "danger", title: EVIL, message: "x" });
 
     assert.strictEqual(injected(w), 1);
 });
 
-test("ckan.toast: texts with quotes stay readable; a lone title becomes the body; empty shows nothing", async () => {
-    const w = await setup();
+test("ckan.toast: texts with quotes stay readable; a lone title becomes the body; empty shows nothing", () => {
+    const w = page();
 
-    notify(w).error({ message: "You can't upload more files" });
+    notify.error({ message: "You can't upload more files" });
     assert.strictEqual(w.window.document.querySelector(".toast-body").textContent, "You can't upload more files");
 
-    notify(w).error({ title: "only a title" });
+    notify.error({ title: "only a title" });
     assert.strictEqual(w.toasts.at(-1).message, "only a title");
     assert.strictEqual(w.toasts.at(-1).title, "");
 
     const before = w.toasts.length;
-    notify(w).error({});
-    notify(w).error();
-    notify(w).error({ title: null, message: undefined });
+    notify.error({});
+    notify.error();
+    notify.error({ title: null, message: undefined });
     assert.strictEqual(w.toasts.length, before);
 });
 
-test("ckan.toast gets the contextual type, the delay and the position", async () => {
-    const w = await setup();
+test("ckan.toast gets the contextual type, the delay and the position", () => {
+    const w = page();
     const calls = [];
     w.window.ckan.toast = (opts) => calls.push(opts);
 
-    notify(w).error({ message: "e" });
-    notify(w).success({ message: "s" });
-    notify(w).warning({ message: "w" });
+    notify.error({ message: "e" });
+    notify.success({ message: "s" });
+    notify.warning({ message: "w" });
 
     assert.deepStrictEqual(calls.map((c) => c.type), ["danger", "success", "warning"]);
     assert.ok(calls.every((c) => c.delay === 7000 && c.position === "bottom-right"));
@@ -75,12 +91,12 @@ test("ckan.toast gets the contextual type, the delay and the position", async ()
 
 // ---- CKAN 2.11: the fallback --------------------------------------------------
 
-test("without ckan.toast the fallback builds a Bootstrap toast", async () => {
-    const w = await setup({ ckanToast: false });
+test("without ckan.toast the fallback builds a Bootstrap toast", () => {
+    const w = page({ ckanToast: false });
 
-    assert.strictEqual(notify(w).usesCkanToast(), false);
-    notify(w).error({ title: "Title", message: "Message" });
-    notify(w).success({ message: "Done" });
+    assert.strictEqual(notify.usesCkanToast(), false);
+    notify.error({ title: "Title", message: "Message" });
+    notify.success({ message: "Done" });
 
     const toasts = [...w.window.document.querySelectorAll("#fuw-toasts .toast")];
     assert.strictEqual(toasts.length, 2);
@@ -98,11 +114,11 @@ test("without ckan.toast the fallback builds a Bootstrap toast", async () => {
     assert.strictEqual(w.window.document.querySelectorAll("#fuw-toasts").length, 1, "one container");
 });
 
-test("the fallback cannot be injected: textContent only", async () => {
-    const w = await setup({ ckanToast: false });
+test("the fallback cannot be injected: textContent only", () => {
+    const w = page({ ckanToast: false });
 
-    notify(w).error({ title: EVIL, message: `${EVIL} is not allowed` });
-    notify(w).warning({ title: "<script>x</script>", message: "<b>bold</b>" });
+    notify.error({ title: EVIL, message: `${EVIL} is not allowed` });
+    notify.warning({ title: "<script>x</script>", message: "<b>bold</b>" });
 
     assert.strictEqual(injected(w), 0);
     assert.strictEqual(w.window.document.querySelectorAll("#fuw-toasts b").length, 0);
@@ -112,11 +128,11 @@ test("the fallback cannot be injected: textContent only", async () => {
 });
 
 test("the fallback toast disappears after the delay and by the close button", async () => {
-    const w = await setup({ ckanToast: false });
-    notify(w).options.delay = 20;
+    const w = page({ ckanToast: false });
+    notify.options.delay = 20;
 
-    notify(w).error({ message: "bye" });
-    notify(w).error({ message: "closed by the user" });
+    notify.error({ message: "bye" });
+    notify.error({ message: "closed by the user" });
     const count = () => w.window.document.querySelectorAll("#fuw-toasts .toast").length;
     assert.strictEqual(count(), 2);
 
@@ -127,11 +143,11 @@ test("the fallback toast disappears after the delay and by the close button", as
     assert.strictEqual(count(), 0, "the other one is removed after the delay");
 });
 
-test("the close button is readable on a warning (dark text)", async () => {
-    const w = await setup({ ckanToast: false });
+test("the close button is readable on a warning (dark text)", () => {
+    const w = page({ ckanToast: false });
 
-    notify(w).warning({ message: "w" });
-    notify(w).error({ message: "e" });
+    notify.warning({ message: "w" });
+    notify.error({ message: "e" });
 
     const [warning, error] = w.window.document.querySelectorAll("#fuw-toasts .btn-close");
     assert.ok(!warning.classList.contains("btn-close-white"));

@@ -147,7 +147,7 @@ def fuw_split_ids(value: Any) -> list[str]:
     return list(dict.fromkeys(file_id for file_id in ids if file_id))
 
 
-# Same mapping as `iconForContentType` of fuw-utils.js. The first match wins.
+# Same mapping as `iconForContentType` of assets/ts/utils.ts. The first match wins.
 ICONS: tuple[tuple[str, str], ...] = (
     ("image", "fa-file-image"),
     ("audio", "fa-file-audio"),

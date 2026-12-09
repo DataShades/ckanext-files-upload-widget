@@ -1,0 +1,1406 @@
+;(function() {
+	// ckanext/files_upload_widget/assets/ts/api.ts
+	var Api = class {
+		/** @param opts.downloadPath - e.g. /file/download */
+		constructor(client, { downloadPath }) {
+			this.client = client;
+			this.downloadPath = downloadPath;
+		}
+		downloadUrl(id) {
+			return `${this.downloadPath}/${encodeURIComponent(id)}`;
+		}
+		/** @returns `result` of the API response. Rejects with an {@link ApiError}. */
+		_get(action, query) {
+			return new Promise((resolve, reject) => {
+				this.client.call("GET", action, query, (data) => resolve(data.result), (resp) => {
+					const error = resp?.responseJSON?.error || {};
+					reject({
+						message: error.message || null,
+						notFound: error.message === "Not found: file"
+					});
+				});
+			});
+		}
+		showFile(id) {
+			return this._get("files_file_show", `?id=${encodeURIComponent(id)}`);
+		}
+		/**
+		* Files of the current user, one page at a time.
+		*
+		* @param opts.q - part of the file name
+		* @param opts.start - number of files to skip
+		* @param opts.rows - page size
+		* @returns `count` is the total number of the matching files
+		*/
+		scanFiles({ q = "", start = 0, rows = 30 } = {}) {
+			const params = new URLSearchParams({
+				start: String(start),
+				rows: String(rows)
+			});
+			if (q) params.set("q", q);
+			return this._get("files_file_scan", `?${params}`);
+		}
+	};
+	// ckanext/files_upload_widget/assets/ts/dom.ts
+	/**
+	* Showing and hiding elements. jQuery's `.hide()` sets `display: none`, the
+	* widget toggles the `hidden` class instead, which its styles (and the focus
+	* logic) rely on.
+	*/
+	function hide($el) {
+		$el.each((_i, el) => el.classList.add("hidden"));
+		return $el;
+	}
+	function show$1($el) {
+		$el.each((_i, el) => el.classList.remove("hidden"));
+		return $el;
+	}
+	function toggle($el, flag) {
+		return flag ? show$1($el) : hide($el);
+	}
+	function isShown($el) {
+		return !$el.hasClass("hidden");
+	}
+	// ckanext/files_upload_widget/assets/ts/utils.ts
+	/**
+	* Pure helpers of the file upload widget. They know nothing about the DOM
+	* or CKAN, so they can be tested in isolation.
+	*/
+	/**
+	* Generate UUID v4
+	* @see https://stackoverflow.com/a/2117523
+	*
+	* We are generating UUID inside JS just to track the files that are uploaded
+	* and to manipulate such files before we will have a real file id.
+	*/
+	function generateUUID4() {
+		return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
+	}
+	/**
+	* Escape a value so it can be safely interpolated into HTML text or into
+	* a double-quoted attribute. File names are user controlled.
+	*/
+	function escapeHtml(value) {
+		return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+	}
+	/** Escape a value so it can be used as a literal part of a RegExp. */
+	function escapeRegExp(value) {
+		return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	}
+	/** Substitute %(name)s placeholders of an (already translated) string. */
+	function fmt(text, params = {}) {
+		return Object.entries(params).reduce((acc, [key, value]) => acc.split(`%(${key})s`).join(String(value)), text);
+	}
+	/** Format file size in human readable format */
+	function formatFileSize(bytes) {
+		const value = Number(bytes);
+		if (!value || value < 0) return "0 B";
+		const k = 1024;
+		const sizes = [
+			"B",
+			"KB",
+			"MB",
+			"GB",
+			"TB",
+			"PB",
+			"EB",
+			"ZB",
+			"YB"
+		];
+		const i = Math.min(Math.floor(Math.log(value) / Math.log(k)), sizes.length - 1);
+		return parseFloat((value / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+	}
+	/** Truncate file name if it is longer than the maximum length */
+	function truncateFileName(fileName, maxLength = 35) {
+		const name = String(fileName ?? "");
+		if (name.length <= maxLength) return name;
+		const keepLength = Math.floor((maxLength - 3) / 2);
+		return `${name.substring(0, keepLength)}...${name.substring(name.length - keepLength)}`;
+	}
+	function isImageContentType(contentType) {
+		return (contentType || "").startsWith("image");
+	}
+	var ICONS = [
+		["image", "fa-file-image"],
+		["audio", "fa-file-audio"],
+		["video", "fa-file-video"],
+		["text", "fa-file-alt"],
+		["application/pdf", "fa-file-pdf"],
+		["application/vnd.ms-excel", "fa-file-excel"],
+		["application/vnd.openxmlformats-officedocument.spreadsheetml", "fa-file-excel"],
+		["application/zip", "fa-file-archive"],
+		["application/gzip", "fa-file-archive"],
+		["application/x-tar", "fa-file-archive"],
+		["application/vnd.ms-powerpoint", "fa-file-powerpoint"],
+		["application/vnd.openxmlformats-officedocument.presentationml", "fa-file-powerpoint"],
+		["application/msword", "fa-file-word"],
+		["application/vnd.openxmlformats-officedocument", "fa-file-word"]
+	];
+	/** Font awesome icon classes based on a file content type */
+	function iconForContentType(contentType) {
+		const type = contentType || "";
+		const match = ICONS.find(([prefix]) => type.startsWith(prefix));
+		return `fa ${match ? match[1] : "fa-file"}`;
+	}
+	/** @returns the URL, if the pasted text is a single http(s) URL */
+	function parseUrl(text) {
+		const value = (text || "").trim();
+		if (!value || /\s/.test(value)) return null;
+		try {
+			const url = new URL(value);
+			return url.protocol === "http:" || url.protocol === "https:" ? value : null;
+		} catch {
+			return null;
+		}
+	}
+	/**
+	* Clipboard images are all called `image.png`. Give them a unique name.
+	*
+	* @param index - position among the pasted files
+	*/
+	function pastedFileName(contentType, index, now) {
+		const ext = ((contentType || "").split("/")[1] || "png").split(/[+;]/)[0].replace(/[^a-z0-9]/gi, "") || "png";
+		return `pasted-${(now || /* @__PURE__ */ new Date()).toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-")}${index ? `-${index + 1}` : ""}.${ext}`;
+	}
+	/** Turn an error value of the API (string, list, nested object) into text. */
+	function formatReason(value) {
+		if (Array.isArray(value)) return value.map(formatReason).join(", ");
+		if (value && typeof value === "object") return Object.entries(value).map(([k, v]) => `${k}: ${formatReason(v)}`).join("; ");
+		return String(value);
+	}
+	// ckanext/files_upload_widget/assets/ts/i18n.ts
+	var translate = fmt;
+	var _ = (text, params) => translate(text, params);
+	function setTranslate(fn) {
+		translate = fn;
+	}
+	// ckanext/files_upload_widget/assets/ts/notify.ts
+	/**
+	* Toasts of the widget. Every message goes through here, so this is the only
+	* place that knows how a toast is shown:
+	*
+	* - CKAN >= 2.12 has `ckan.toast` (Bootstrap 5, dark theme, aria-live);
+	* - CKAN 2.11 doesn't, so a small Bootstrap 5 toast is built here.
+	*
+	* `title` and `message` are PLAIN TEXT. `ckan.toast` puts them into the markup
+	* as HTML, and the text contains file names, which are chosen by users: they
+	* are escaped for it here, so callers never have to think about it. The
+	* fallback uses `textContent`, which cannot inject anything.
+	*/
+	var TYPES = {
+		error: "danger",
+		success: "success",
+		warning: "warning"
+	};
+	var options = {
+		/** How long a toast stays on the screen, ms. */
+		delay: 7e3,
+		position: "bottom-right"
+	};
+	/** Is the toast of CKAN used, or the fallback. */
+	var usesCkanToast = () => typeof window.ckan?.toast === "function";
+	function viaCkanToast(level, title, message) {
+		window.ckan.toast({
+			type: TYPES[level],
+			title: escapeHtml(title),
+			message: escapeHtml(message),
+			delay: options.delay,
+			position: options.position
+		});
+	}
+	var CONTAINER_ID = "fuw-toasts";
+	function container() {
+		let el = document.getElementById(CONTAINER_ID);
+		if (!el) {
+			el = document.createElement("div");
+			el.id = CONTAINER_ID;
+			el.className = "toast-container position-fixed bottom-0 end-0 p-3";
+			el.setAttribute("aria-live", "polite");
+			el.setAttribute("aria-atomic", "true");
+			document.body.appendChild(el);
+		}
+		return el;
+	}
+	/** Bootstrap 5 markup, built with DOM calls and `textContent` only. */
+	function viaFallback(level, title, message) {
+		const type = TYPES[level];
+		const toast = document.createElement("div");
+		toast.className = `toast show align-items-center border-0 text-bg-${type}`;
+		toast.setAttribute("role", level === "error" ? "alert" : "status");
+		const row = document.createElement("div");
+		row.className = "d-flex";
+		const body = document.createElement("div");
+		body.className = "toast-body";
+		if (title) {
+			const heading = document.createElement("strong");
+			heading.className = "d-block";
+			heading.textContent = title;
+			body.appendChild(heading);
+		}
+		body.appendChild(document.createTextNode(message));
+		const close = document.createElement("button");
+		close.type = "button";
+		close.className = `btn-close me-2 m-auto${type === "warning" ? "" : " btn-close-white"}`;
+		close.setAttribute("aria-label", "Close");
+		const remove = () => toast.remove();
+		close.addEventListener("click", remove);
+		window.setTimeout(remove, options.delay);
+		row.append(body, close);
+		toast.appendChild(row);
+		container().appendChild(toast);
+	}
+	/**
+	* The live region of the widget. An open modal makes the rest of the page
+	* inert for screen readers, so a toast, which lives in the `body`, is not
+	* announced while the modal is open. The widget has a visually hidden
+	* `role="status"` element inside of the modal and registers it here.
+	* When the modal is closed the region is hidden and the toast is the
+	* feedback, so nothing is announced twice.
+	*/
+	var liveRegion = null;
+	function bindRegion(el) {
+		liveRegion = el || null;
+	}
+	/**
+	* Put the text into a live region.
+	*
+	* @param text - plain text
+	* @param region - defaults to the registered one
+	*/
+	function announce(text, region) {
+		const target = region || liveRegion;
+		const value = text === void 0 || text === null ? "" : String(text);
+		if (!target || !value) return;
+		target.textContent = target.textContent === value ? `${value} ` : value;
+	}
+	function show(level, { title, message } = {}) {
+		let titleText = title === void 0 || title === null ? "" : String(title);
+		let messageText = message === void 0 || message === null ? "" : String(message);
+		if (!messageText) [messageText, titleText] = [titleText, ""];
+		if (!messageText) return;
+		announce(titleText ? `${titleText}: ${messageText}` : messageText);
+		(usesCkanToast() ? viaCkanToast : viaFallback)(level, titleText, messageText);
+	}
+	var error = (opts) => show("error", opts);
+	var success = (opts) => show("success", opts);
+	var warning = (opts) => show("warning", opts);
+	// ckanext/files_upload_widget/assets/ts/types.ts
+	/**
+	* Types shared by the modules of the widget, and the globals of CKAN and
+	* ckanext-files the widget relies on. CKAN ships no typings, so only the
+	* parts that are used here are described.
+	*/
+	var TYPE = {
+		file: "file",
+		url: "url",
+		media: "media"
+	};
+	// ckanext/files_upload_widget/assets/ts/views.ts
+	/** Element of the list of selected files */
+	function selectedItem(item, ctx) {
+		const contentType = item.contentType || "text/plain";
+		const preview = isImageContentType(contentType) ? item.uploaded ? ctx.downloadUrl(item.id) : item.previewUrl || "" : "";
+		const uploadTitle = ctx.t("Upload");
+		const removeTitle = ctx.t("Remove");
+		const uploadLabel = ctx.t("Upload %(name)s", { name: item.name });
+		const removeLabel = ctx.t("Remove %(name)s", { name: item.name });
+		return `<li
+        class="fuw-selected-files--file-item-wrapper fuw-selected-file"
+        fuw-file-name="${escapeHtml(item.name)}"
+        fuw-file-id="${escapeHtml(item.id)}"
+        fuw-file-size="${escapeHtml(item.size)}"
+        fuw-file-type="${escapeHtml(item.type)}"
+        fuw-file-uploaded="${!!item.uploaded}"
+        fuw-file-uploading="${!!item.uploading}"
+        >
+        <div class="fuw-selected-files--file-preview">
+            <div class="file-tile--file-icon">
+                ${preview ? `<object data="${escapeHtml(preview)}" type="${escapeHtml(contentType)}"></object>` : `<i class="${iconForContentType(contentType)}"></i>`}
+            </div>
+        </div>
+        <div class="fuw-selected-files--file-info">
+            <div class="fuw-selected-files--file-name" title="${escapeHtml(item.name)}">${escapeHtml(truncateFileName(item.name))}</div>
+            <div class="fuw-selected-files--file-size">${formatFileSize(item.size)}</div>
+        </div>
+        <div class="fuw-selected-files--file-control">
+            ${!item.uploaded ? `<button type="button" class="file-tile--file-upload" title="${escapeHtml(uploadTitle)}" aria-label="${escapeHtml(uploadLabel)}"><i class="fa-solid fa-upload" aria-hidden="true"></i></button>` : ""}
+            <button type="button" class="file-tile--file-remove" title="${escapeHtml(removeTitle)}" aria-label="${escapeHtml(removeLabel)}"><i class="fa-solid fa-times" aria-hidden="true"></i></button>
+        </div>
+        <div class="fuw-selected-files--progress"></div>
+    </li>
+    `;
+	}
+	/**
+	* Progress of an upload: a native `<progress>`, filled by the upload events.
+	* It starts at 0 and is removed when the upload ends.
+	*/
+	function progress(item, ctx) {
+		return `<progress max="1" value="0" aria-label="${escapeHtml(ctx.t("Upload progress of %(name)s", { name: item.name }))}"></progress>`;
+	}
+	/**
+	* Element of the media gallery
+	*
+	* @param instanceId - used to make checkbox IDs unique
+	*/
+	function mediaItem(file, instanceId, ctx) {
+		const contentType = file.content_type || "";
+		const inputId = escapeHtml(`file-item-${instanceId}-${file.id}`);
+		return `
+        <li
+            class="files--file-item"
+            fuw-file-name="${escapeHtml(file.name)}"
+            fuw-file-id="${escapeHtml(file.id)}"
+            fuw-file-size="${escapeHtml(file.size)}"
+            fuw-file-type="media"
+            fuw-file-content-type="${escapeHtml(contentType)}">
+            <input type="checkbox" name="${inputId}" id="${inputId}">
+            <label for="${inputId}">
+                ${isImageContentType(contentType) ? `<object data="${escapeHtml(ctx.downloadUrl(file.id))}" type="${escapeHtml(contentType)}"></object>` : `<i class="${iconForContentType(contentType)}"></i>`}
+                <span class="file-name">${escapeHtml(truncateFileName(file.name))}</span>
+                <span class="file-size text-muted">(${formatFileSize(file.size)})</span>
+            </label>
+        </li>
+    `;
+	}
+	/**
+	* File name with the matches of the search query wrapped into a
+	* `<span class="highlight">`. The match cannot hit an HTML entity, because
+	* the raw name is split first and only then every part is escaped.
+	*/
+	function highlightedName(name, query) {
+		const shown = truncateFileName(name);
+		if (!query) return escapeHtml(shown);
+		return shown.split(new RegExp(`(${escapeRegExp(query)})`, "gi")).map((part, idx) => idx % 2 ? `<span class='highlight'>${escapeHtml(part)}</span>` : escapeHtml(part)).join("");
+	}
+	// ckanext/files_upload_widget/assets/ts/part-gallery.ts
+	var GalleryPart = class {
+		/**
+		* Load the first page of the gallery if we haven't done it yet or
+		* if it's outdated.
+		*/
+		_ensureGalleryLoaded() {
+			if (this.options.disableMedia || !this.galleryStale) return;
+			this.galleryStale = false;
+			this._loadGallery(false);
+		}
+		/**
+		* Request a page of files matching the current query. A response
+		* that is not the latest one is dropped, so a slow answer to an
+		* old query cannot overwrite the newer results.
+		*
+		* @param append - add the next page to the list instead of replacing it
+		*   with the first one
+		*/
+		_loadGallery(append) {
+			const token = ++this.galleryRequest;
+			const query = this.galleryQuery;
+			this.mediaMoreBtn.prop("disabled", true);
+			this.api.scanFiles({
+				q: query,
+				start: append ? this.galleryLoaded : 0,
+				rows: this.options.galleryPageSize
+			}).then((result) => {
+				if (token === this.galleryRequest) this._renderGallery(result, append, query);
+			}, (error$2) => {
+				if (token !== this.galleryRequest) return;
+				this.galleryStale = true;
+				this.mediaMoreBtn.prop("disabled", false);
+				error({ message: error$2.message || _("Cannot load the list of files.") });
+			});
+		}
+		_renderGallery(result, append, query) {
+			const files = result.results;
+			if (!append) {
+				this.mediaFilesContainer.empty();
+				this.galleryLoaded = 0;
+				this._updateMediaSelection();
+			}
+			files.forEach((file) => {
+				const item = $(mediaItem(file, this.options.instanceId, this.viewContext));
+				if (query) item.find("label span.file-name").html(highlightedName(file.name, query));
+				this.mediaFilesContainer.append(item);
+			});
+			this.galleryLoaded += files.length;
+			const isEmpty = this.galleryLoaded === 0;
+			toggle(this.mediaFilesContainer, !isEmpty);
+			toggle(this.mediaFilesEmptyContainer, isEmpty);
+			this.mediaMoreBtn.prop("disabled", false);
+			toggle(this.mediaMoreBtn, this.galleryLoaded < result.count);
+			this._announceGalleryResults(result.count);
+		}
+		_onLoadMoreFiles() {
+			this._loadGallery(true);
+		}
+		/** Search on the server, after the user stops typing. */
+		_onFileSearch() {
+			clearTimeout(this.searchTimer);
+			this.searchTimer = setTimeout(() => {
+				const query = String(this.fileSearchInput.val()).trim();
+				if (query === this.galleryQuery) return;
+				this.galleryQuery = query;
+				this.galleryStale = false;
+				this._loadGallery(false);
+			}, this.options.searchDelay);
+		}
+		_announceGalleryResults(count) {
+			this._announce(count ? _("Files found: %(count)s", { count }) : _("No files found"));
+		}
+		_checkedMediaFiles() {
+			return this.el.find(`${this.const.mediaFileItem} input:checked`);
+		}
+		_countSelectedMediaFiles() {
+			return this._checkedMediaFiles().length;
+		}
+		_onMediaFileCheck(e) {
+			if (this.state.single && e.target.checked) this._checkedMediaFiles().not(e.target).prop("checked", false);
+			if (this._countSelectedMediaFiles() > this.state.slotsLeft()) {
+				e.target.checked = false;
+				this._showLimitError();
+			}
+			this._updateMediaSelection();
+		}
+		_updateMediaSelection() {
+			const selected = this._countSelectedMediaFiles();
+			this.mediaSelectBtn.find("span").text(selected);
+			toggle(this.mediaWindowFooter, !!selected);
+		}
+		_onMediaFilesSelected() {
+			const selectedFiles = this._checkedMediaFiles();
+			if (selectedFiles.length > this.state.slotsLeft()) return this._showLimitError();
+			selectedFiles.each((_i, element) => {
+				const fileItem = $(element).closest("li");
+				const attr = (name) => fileItem.attr(name) || "";
+				const item = {
+					id: attr(this.const.attrFileId),
+					name: attr(this.const.attrFileName),
+					size: attr(this.const.attrFileSize),
+					type: TYPE.media,
+					uploaded: true,
+					contentType: attr(this.const.attrContentType)
+				};
+				this._replaceCurrentFile(item);
+				this._addFileItem(item);
+			});
+			selectedFiles.prop("checked", false);
+			this._updateMediaSelection();
+			this._disableUrlWindow();
+			this._disableMediaWindow();
+			this._updateFileIdsInput();
+			this._toggleSelectedFilesButton();
+			if (this.state.single) this._finishSingle();
+			else this._openSelectionWindow();
+		}
+		_onCancelMediaFileSelect() {
+			this._checkedMediaFiles().prop("checked", false);
+			this._updateMediaSelection();
+		}
+	};
+	// ckanext/files_upload_widget/assets/ts/part-navigation.ts
+	/**
+	* Moving between the windows of the modal (upload, URL, gallery, selected files)
+	* and the limit on the number of files.
+	*
+	* Methods of the `file-upload-widget` CKAN module, see widget.ts.
+	*/
+	var NavigationPart = class {
+		/**
+		* "Browse files" is a button, which opens the dialog of the hidden
+		* file input. A label can't take focus, a button can.
+		*/
+		_onFileInputTriggered(e) {
+			if (this._isFileNumLimitReached(e)) return;
+			this.fileInput.val("");
+			this.fileInput.get(0)?.click();
+		}
+		_onUrlInputTriggered(e) {
+			if (this._isFileNumLimitReached(e)) return;
+			this._returnFocusTo = this.urlInputBtn;
+			this._enableUrlWindow();
+			hide(this.mainWindow);
+			show$1(this.cancelBtn);
+			this._focusCurrentWindow();
+		}
+		_onMediaInputTriggered(e) {
+			if (this._isFileNumLimitReached(e)) return;
+			this._returnFocusTo = this.mediaInputBtn;
+			this._enableMediaWindow();
+			this._ensureGalleryLoaded();
+			hide(this.mainWindow);
+			show$1(this.cancelBtn);
+			this._focusCurrentWindow();
+		}
+		_onCancelAction() {
+			this._disableUrlWindow();
+			this._disableMediaWindow();
+			this._toggleSelectionWindow(false);
+			hide(this.cancelBtn);
+			show$1(this.mainWindow);
+			this._focusCurrentWindow();
+		}
+		_enableUrlWindow() {
+			this.urlWindow.find("input").prop("disabled", false);
+			show$1(this.urlWindow);
+		}
+		_disableUrlWindow() {
+			this.urlWindow.find("input").prop("disabled", true);
+			hide(this.urlWindow);
+		}
+		_enableMediaWindow() {
+			this.mediaWindow.find("input").prop("disabled", false);
+			show$1(this.mediaWindow);
+		}
+		_disableMediaWindow() {
+			this.mediaWindow.find("input").prop("disabled", true);
+			hide(this.mediaWindowFooter);
+			hide(this.mediaWindow);
+		}
+		_onCloseSelectedFiles() {
+			this._toggleSelectionWindow(false);
+			hide(this.cancelBtn);
+			hide(this.urlWindow);
+			hide(this.mediaWindow);
+			show$1(this.mainWindow);
+			this._focusCurrentWindow();
+		}
+		_onOpenSelectedFiles() {
+			this._returnFocusTo = this.openSelectedFilesBtn;
+			this._toggleSelectionWindow(true);
+			this._focusCurrentWindow();
+		}
+		/**
+		* Single file mode: the file is in place, so go back to the main
+		* window and close the modal.
+		*/
+		_finishSingle() {
+			this._onCloseSelectedFiles();
+			const modal = this.modalEl;
+			const el = modal.get(0);
+			const instance = el && window.bootstrap?.Modal?.getInstance(el);
+			if (instance) instance.hide();
+			else if (typeof modal.modal === "function") modal.modal("hide");
+		}
+		_toggleFileSelectionWindow(flag) {
+			this._toggleSelectionWindow(flag);
+			if (!flag) {
+				show$1(this.mainWindow);
+				hide(this.cancelBtn);
+			}
+		}
+		/**
+		* Show or hide the list of selected files. It's drawn over the
+		* other windows, so while it's open they are made inert: they
+		* can't take focus and screen readers skip them.
+		*/
+		_toggleSelectionWindow(flag) {
+			toggle(this.selectionWindow, flag);
+			this.baseContent.prop("inert", !!flag);
+			this.baseContent.attr("aria-hidden", flag ? "true" : null);
+		}
+		/**
+		* Show the list of selected files and move the focus into it.
+		* Going back brings the focus to where the user was.
+		*/
+		_openSelectionWindow() {
+			if (!isShown(this.selectionWindow)) this._returnFocusTo = this._focusedControl();
+			this._toggleSelectionWindow(true);
+			this._focusCurrentWindow();
+		}
+		/** The control of the base window that has the focus, if any. */
+		_focusedControl() {
+			const active = document.activeElement;
+			return active && this.baseContent.has(active).length ? $(active) : null;
+		}
+		/**
+		* Focusable elements of the modal that the user can reach. Hidden
+		* windows (`.hidden`) and the inert one are skipped.
+		*/
+		_focusableElements() {
+			return this.modalEl.find("a[href], button, input, select, textarea, [tabindex]").filter((_i, el) => {
+				const control = el;
+				return !control.disabled && control.type !== "hidden" && el.getAttribute("tabindex") !== "-1" && el.style.display !== "none" && !$(el).closest(".hidden, [inert]").length;
+			});
+		}
+		/**
+		* Move the focus to the first sensible element of the window that
+		* is on the screen. Hiding the window that had the focus drops the
+		* focus on the `body`, which is outside of the modal, so every
+		* switch ends with a call to this method.
+		*/
+		_focusCurrentWindow() {
+			let target;
+			if (isShown(this.selectionWindow)) target = this.closeSelectedFilesBtn;
+			else if (isShown(this.urlWindow)) target = this.urlInput;
+			else if (isShown(this.mediaWindow)) target = this.fileSearchInput;
+			else {
+				const reachable = this._focusableElements();
+				target = [this._returnFocusTo, this.openSelectedFilesBtn].filter((el) => !!el && el.length > 0 && reachable.is(el)).concat([this.fileInputBtn])[0];
+				this._returnFocusTo = null;
+			}
+			target.get(0)?.focus();
+		}
+		/** Keep Tab inside of the modal(Bootstrap 5 does it, 3 doesn't). */
+		_onModalKeydown(e) {
+			if (e.key !== "Tab") return;
+			const items = this._focusableElements();
+			if (!items.length) return;
+			const first = items.get(0);
+			const last = items.get(items.length - 1);
+			const active = document.activeElement;
+			const inside = !!active && items.is(active);
+			if (e.shiftKey && (active === first || !inside)) {
+				e.preventDefault();
+				last.focus();
+			} else if (!e.shiftKey && (active === last || !inside)) {
+				e.preventDefault();
+				first.focus();
+			}
+		}
+		_onModalShown() {
+			this._focusCurrentWindow();
+		}
+		/** Say something to screen readers, inside of the modal. */
+		_announce(text) {
+			announce(text, this.statusEl.get(0));
+		}
+		_toggleSelectedFilesButton() {
+			const selected = this.state.count() + this.state.restoring.size;
+			this.openSelectedFilesBtn.find("span").text(selected);
+			toggle(this.openSelectedFilesBtn, selected);
+			this._announce(_("Selected files: %(count)s", { count: selected }));
+		}
+		_onUrlKeydown(e) {
+			if (e.key === "Enter") {
+				e.preventDefault();
+				this._onUrlImport(e);
+			}
+		}
+		_onSearchKeydown(e) {
+			if (e.key === "Enter") e.preventDefault();
+		}
+		_showLimitError() {
+			error({ message: _("You have reached the maximum number of files (%(limit)s).", { limit: this.state.maxFiles }) });
+		}
+		/**
+		* Block the event and notify the user if no more files can be added.
+		*
+		* @returns is file number limit reached flag
+		*/
+		_isFileNumLimitReached(e) {
+			if (this.state.slotsLeft() > 0) return false;
+			e.preventDefault();
+			this._showLimitError();
+			return true;
+		}
+	};
+	// ckanext/files_upload_widget/assets/ts/state.ts
+	/**
+	* The state of the widget: which files are selected, which of them are
+	* saved into the field value, how many more can be added. Contains no DOM
+	* or network code.
+	*/
+	var Selection = class {
+		/** @param opts.maxFiles - 0/falsy means unlimited */
+		constructor({ maxFiles = 0 } = {}) {
+			this.items = [];
+			this.restoring = /* @__PURE__ */ new Set();
+			this.maxFiles = Number(maxFiles) || 1e400;
+			this.single = this.maxFiles === 1;
+		}
+		count() {
+			return this.items.length;
+		}
+		/** Number of files that can still be added to the field. */
+		slotsLeft() {
+			if (this.single) return this.items.some((item) => item.uploading) ? 0 : 1;
+			return Math.max(this.maxFiles - this.items.length - this.restoring.size, 0);
+		}
+		find(id) {
+			return this.items.find((item) => item.id === String(id)) || null;
+		}
+		isDuplicate(item) {
+			const id = String(item.id);
+			return this.restoring.has(id) || this.items.some((existing) => {
+				if (existing.id === id) return true;
+				if (item.type === TYPE.url) return existing.type === TYPE.url && existing.name === item.name;
+				return !!item.signature && existing.signature === item.signature;
+			});
+		}
+		/** @returns the stored item, null if it is a duplicate */
+		add(item) {
+			const stored = {
+				type: TYPE.file,
+				uploaded: false,
+				uploading: false,
+				signature: null,
+				file: null,
+				previewUrl: null,
+				...item,
+				id: String(item.id)
+			};
+			if (this.isDuplicate(stored)) return null;
+			this.items.push(stored);
+			return stored;
+		}
+		/**
+		* Remove an item. Items that are being uploaded cannot be removed.
+		*
+		* @returns the removed item
+		*/
+		remove(id) {
+			const item = this.find(id);
+			if (!item || item.uploading) return null;
+			this.items.splice(this.items.indexOf(item), 1);
+			return item;
+		}
+		setUploading(id, flag) {
+			const item = this.find(id);
+			if (item) item.uploading = !!flag;
+			return item;
+		}
+		/** Replace a pseudo ID with the ID of the uploaded file. */
+		markUploaded(pseudoId, result) {
+			const item = this.find(pseudoId);
+			if (!item) return null;
+			Object.assign(item, {
+				id: String(result.id),
+				size: result.size,
+				uploaded: true,
+				uploading: false,
+				file: null,
+				previewUrl: null
+			});
+			return item;
+		}
+		/**
+		* Remove everything that is selected, including the IDs that are
+		* still being restored. Items that are being uploaded stay.
+		*
+		* @returns removed items
+		*/
+		clear() {
+			const removed = this.items.filter((item) => !item.uploading);
+			this.items = this.items.filter((item) => !removed.includes(item));
+			this.restoring.clear();
+			return removed;
+		}
+		/** Items that are not saved into the field value */
+		unsaved() {
+			return this.items.filter((item) => !item.uploaded);
+		}
+		/**
+		* Remove all the unsaved items that are not being uploaded
+		*
+		* @returns removed items
+		*/
+		discardUnsaved() {
+			const removed = this.unsaved().filter((item) => !item.uploading);
+			this.items = this.items.filter((item) => !removed.includes(item));
+			return removed;
+		}
+		/**
+		* IDs for the field value: saved files in the display order, followed
+		* by the ones we haven't managed to resolve yet.
+		*/
+		ids() {
+			const ids = this.items.filter((item) => item.uploaded).map((item) => item.id);
+			this.restoring.forEach((id) => {
+				if (!ids.includes(id)) ids.push(id);
+			});
+			return ids;
+		}
+		startRestore(ids) {
+			ids.forEach((id) => this.restoring.add(String(id)));
+		}
+		finishRestore(id) {
+			this.restoring.delete(String(id));
+		}
+		/** Split the field value into the list of unique IDs */
+		static parseIds(value) {
+			const ids = String(value || "").split(",").map((id) => id.trim()).filter((id) => id);
+			return [...new Set(ids)];
+		}
+		/**
+		* Check the file against the syntax of the `accept` attribute.
+		* The browser dialog checks it, but drag and drop doesn't.
+		*/
+		static isAccepted(file, accept) {
+			const rules = String(accept || "").split(",").map((rule) => rule.trim().toLowerCase()).filter((rule) => rule && rule !== "*" && rule !== "*/*");
+			if (!rules.length) return true;
+			const name = (file.name || "").toLowerCase();
+			const type = (file.type || "").toLowerCase();
+			return rules.some((rule) => {
+				if (rule.startsWith(".")) return name.endsWith(rule);
+				if (rule.endsWith("/*")) return type.startsWith(rule.slice(0, -1));
+				return type === rule;
+			});
+		}
+	};
+	// ckanext/files_upload_widget/assets/ts/part-selection.ts
+	/**
+	* The files the user has selected: adding local files and URLs, the list of selected
+	* files, the field value, restoring the saved value and protecting from an
+	* accidental form submission.
+	*
+	* Methods of the `file-upload-widget` CKAN module, see widget.ts.
+	*/
+	var SelectionPart = class {
+		_preventDropDefaults(e) {
+			e.preventDefault();
+			e.stopPropagation();
+		}
+		_highlightDropZone() {
+			this.dropZoneArea.addClass("active");
+		}
+		_unhighlightDropZone() {
+			this.dropZoneArea.removeClass("active");
+		}
+		_onDropFile(e) {
+			if (this._isFileNumLimitReached(e)) return;
+			const original = e.originalEvent;
+			this._addLocalFiles(Array.from(original?.dataTransfer?.files || []));
+		}
+		/**
+		* Pasting into the modal: files and images from the clipboard are
+		* added as local files, a pasted URL is added as a URL item. Text
+		* pasted into an input stays in the input.
+		*/
+		_onPaste(e) {
+			const data = (e.originalEvent || e).clipboardData;
+			if (!data) return;
+			const files = Array.from(data.files || []);
+			if (files.length) {
+				e.preventDefault();
+				if (this._isFileNumLimitReached(e)) return;
+				this._addLocalFiles(files.map((file, i) => file.name && !/^image\.\w+$/i.test(file.name) ? file : new File([file], pastedFileName(file.type, i), { type: file.type })));
+				return;
+			}
+			if (this.options.disableUrl || $(e.target).is("input, textarea")) return;
+			const url = parseUrl(data.getData("text/plain"));
+			if (!url) return;
+			e.preventDefault();
+			if (this._isFileNumLimitReached(e)) return;
+			this._registerItem({
+				id: generateUUID4(),
+				name: url,
+				size: 0,
+				type: TYPE.url
+			});
+		}
+		_onFileSelected(e) {
+			this._addLocalFiles(Array.from(e.target.files || []));
+			this.fileInput.val("");
+		}
+		/** Validate and register files selected on user's device. */
+		_addLocalFiles(files) {
+			if (!files.length) return;
+			const slots = this.state.slotsLeft();
+			if (files.length > slots) {
+				error({ message: _("You can't upload more files than the limit (%(limit)s). Select not more than %(left)s file(s).", {
+					limit: this.state.maxFiles,
+					left: slots
+				}) });
+				return;
+			}
+			const maxSize = Number(this.options.maxSize) || 0;
+			files.forEach((file) => {
+				if (maxSize && file.size > maxSize) return error({
+					title: file.name,
+					message: _("The file is too large. The maximum size is %(size)s.", { size: formatFileSize(maxSize) })
+				});
+				if (!Selection.isAccepted(file, this.fileInput.attr("accept"))) return error({
+					title: file.name,
+					message: _("This type of file is not allowed.")
+				});
+				file.id = generateUUID4();
+				file.fuw_type = TYPE.file;
+				this._registerItem({
+					id: file.id,
+					name: file.name,
+					size: file.size,
+					type: TYPE.file,
+					contentType: file.type,
+					signature: `${file.name}:${file.size}:${file.lastModified}`,
+					file,
+					previewUrl: isImageContentType(file.type) ? URL.createObjectURL(file) : null
+				});
+			});
+		}
+		_onUrlImport(e) {
+			if (this._isFileNumLimitReached(e)) return;
+			const input = this.urlInput.get(0);
+			const fileUrl = input.value.trim();
+			if (fileUrl.length && input.checkValidity()) {
+				input.value = "";
+				this._registerItem({
+					id: generateUUID4(),
+					name: fileUrl,
+					size: 0,
+					type: TYPE.url
+				});
+			} else {
+				input.focus();
+				input.reportValidity();
+			}
+		}
+		/**
+		* Add a not yet uploaded file to the selection and show it.
+		*
+		* @returns whether the item was added
+		*/
+		_registerItem(item) {
+			this._replaceCurrentFile(item);
+			const stored = this._addFileItem(item);
+			if (!stored) {
+				this._revokePreview(item);
+				return false;
+			}
+			this._disableUrlWindow();
+			this._disableMediaWindow();
+			this._toggleSelectedFilesButton();
+			this._openSelectionWindow();
+			if (this.state.single) this._uploadFile(stored.id);
+			return true;
+		}
+		/**
+		* Single file mode: the new item takes the place of the current one.
+		* Nothing is touched if the item is a duplicate and will be rejected.
+		*/
+		_replaceCurrentFile(item) {
+			if (!this.state.single || this.state.isDuplicate(item)) return;
+			this.state.clear().forEach((removed) => {
+				this._revokePreview(removed);
+				this._getFileItemById(removed.id).remove();
+			});
+			this._updateFileIdsInput();
+		}
+		/**
+		* Add an item to the state and to the list of selected files
+		*
+		* @returns the stored item, null if it was rejected
+		*/
+		_addFileItem(item) {
+			const stored = this.state.add(item);
+			if (!stored) {
+				error({
+					title: item.name,
+					message: _("File has already been selected.")
+				});
+				return null;
+			}
+			this.selectedFilesContainer.append($(selectedItem(stored, this.viewContext)));
+			return stored;
+		}
+		_revokePreview(item) {
+			if (item?.previewUrl) {
+				URL.revokeObjectURL(item.previewUrl);
+				item.previewUrl = null;
+			}
+		}
+		_getFileItemById(fileId) {
+			return this.el.find(this.const.selectedFileItem).filter((_i, el) => el.getAttribute(this.const.attrFileId) === String(fileId));
+		}
+		_onRemoveSelectedFile(e) {
+			const fileEl = $(e.target).closest(this.const.selectedFileItem);
+			const removed = this.state.remove(fileEl.attr(this.const.attrFileId));
+			if (!removed) return;
+			this._revokePreview(removed);
+			fileEl.remove();
+			this._toggleFileSelectionWindow(this.state.count() > 0);
+			this._toggleSelectedFilesButton();
+			if (this.state.count() > 0) this.closeSelectedFilesBtn.get(0)?.focus();
+			else this._focusCurrentWindow();
+			if (removed.uploaded) this._updateFileIdsInput();
+		}
+		_onDiscardSelectedFiles() {
+			this.state.discardUnsaved().forEach((item) => {
+				this._revokePreview(item);
+				this._getFileItemById(item.id).remove();
+			});
+			if (this.state.count() === 0) this._onCloseSelectedFiles();
+			this._toggleSelectedFilesButton();
+		}
+		/** Prevent silent loss of the files that were not uploaded. */
+		_onFormSubmit(e) {
+			if (!this.state.unsaved().length) return;
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			warning({
+				title: _("Some files are not uploaded"),
+				message: _("Upload or remove the selected files before saving the form.")
+			});
+		}
+		/**
+		* Update the field value and the counter on the upload button.
+		*
+		* We are doing it on:
+		*  - selecting a file from media gallery
+		*  - removing a selected file
+		*  - uploading a file
+		*/
+		_updateFileIdsInput() {
+			this.fileIdsInput.val(this.state.ids().join(","));
+			this._updateUploadedFilesCounter();
+		}
+		_updateUploadedFilesCounter() {
+			const count = Selection.parseIds(this.fileIdsInput.val()).length;
+			toggle(this.uploadedFilesCounter, count);
+			this.uploadedFilesCounter.text(count);
+		}
+		/** Recreate selected files from the field value on script init */
+		_recreateSelectedFiles() {
+			const ids = Selection.parseIds(this.fileIdsInput.val());
+			this.state.startRestore(ids);
+			this._toggleSelectedFilesButton();
+			ids.forEach((fileId) => {
+				this.api.showFile(fileId).then((file) => {
+					if (!this.state.restoring.has(String(fileId))) return;
+					this.state.finishRestore(fileId);
+					this._addFileItem({
+						id: file.id,
+						name: file.name,
+						size: file.size,
+						type: TYPE.file,
+						uploaded: true,
+						contentType: file.content_type
+					});
+					this._toggleSelectedFilesButton();
+				}, (error$1) => {
+					if (error$1.notFound) {
+						this._removeMissingFile(fileId);
+						error({ message: _("File with id %(id)s was not found.", { id: fileId }) });
+					} else error({ message: _("File with id %(id)s cannot be loaded.", { id: fileId }) });
+				});
+			});
+		}
+		/**
+		* If the file was removed from the server, we need to remove it from
+		* the field value and the selected files list.
+		*
+		* This shouldn't be a really common situation, but it can happen if
+		* the file was removed from the server by an admin. Or we're syndicating
+		* the data from another CKAN instance and the file with the same id
+		* doesn't exist for an obvious reason.
+		*/
+		_removeMissingFile(fileId) {
+			this.state.finishRestore(fileId);
+			this._updateFileIdsInput();
+			this._toggleSelectedFilesButton();
+		}
+	};
+	// ckanext/files_upload_widget/assets/ts/part-upload.ts
+	/**
+	* Uploading selected files through the ckanext-files adapters: progress, success
+	* and failure.
+	*
+	* Methods of the `file-upload-widget` CKAN module, see widget.ts.
+	*/
+	var UploadPart = class {
+		_onUploadSelectedFile(e) {
+			const id = $(e.target).closest(this.const.selectedFileItem).attr(this.const.attrFileId);
+			if (id) this._uploadFile(id);
+		}
+		_onUploadAllSelectedFiles() {
+			this.state.unsaved().forEach((item) => this._uploadFile(item.id));
+		}
+		/** Upload an item. Does nothing if it's already uploaded or in progress. */
+		_uploadFile(fileId) {
+			const item = this.state.find(fileId);
+			if (!item || item.uploaded || item.uploading) return;
+			let file = item.file;
+			if (item.type === TYPE.url) {
+				file = new File([item.name], item.name, { type: "text/plain" });
+				file.fuw_type = TYPE.url;
+				file.id = item.id;
+			}
+			if (!file) return error({
+				title: item.name,
+				message: _("The file is not available anymore. Select it again.")
+			});
+			this.state.setUploading(item.id, true);
+			const fileItem = this._getFileItemById(item.id);
+			const control = fileItem.find(this.const.selectedFileControl);
+			fileItem.attr(this.const.attrFileUploading, "true");
+			const hadFocus = !!document.activeElement && control.has(document.activeElement).length > 0;
+			hide(control);
+			if (hadFocus) this.closeSelectedFilesBtn.get(0)?.focus();
+			const bar = $(progress(item, this.viewContext)).get(0);
+			fileItem.find(this.const.fileProgressContainer).append(bar);
+			this.progress[item.id] = bar;
+			(item.type === TYPE.url ? this.urlAdapter : this.fileAdapter).upload(file, {});
+		}
+		_onUploadProgress(e) {
+			const bar = this.progress[e.detail.file.id];
+			if (bar && e.detail.total) bar.value = e.detail.loaded / e.detail.total;
+		}
+		_removeProgress(fileId) {
+			const bar = this.progress[fileId];
+			if (bar) {
+				bar.remove();
+				delete this.progress[fileId];
+			}
+		}
+		/**
+		* Triggers when the file upload is finished.
+		*
+		* We have to remove the progress bar and replace the file id with the
+		* real file id. And the gallery must be refreshed on its next opening.
+		*/
+		_onFinishUpload(e) {
+			const pseudoId = e.detail.file.id;
+			const result = e.detail.result;
+			const fileItem = this._getFileItemById(pseudoId);
+			this._removeProgress(pseudoId);
+			this._revokePreview(this.state.find(pseudoId));
+			const item = this.state.markUploaded(pseudoId, result);
+			if (item) {
+				fileItem.attr(this.const.attrFileId, item.id).attr(this.const.attrFileUploaded, "true").attr(this.const.attrFileUploading, "false").attr(this.const.attrFileSize, item.size);
+				fileItem.find(".file-tile--file-upload").remove();
+				show$1(fileItem.find(this.const.selectedFileControl));
+				fileItem.find(".fuw-selected-files--file-size").text(formatFileSize(item.size));
+				if (isImageContentType(result.content_type)) fileItem.find(".file-tile--file-icon object").attr("data", this.api.downloadUrl(item.id));
+			}
+			this._updateFileIdsInput();
+			this.galleryStale = true;
+			success({
+				title: result.name,
+				message: _("File has been uploaded.")
+			});
+			if (this.state.single) this._finishSingle();
+		}
+		/**
+		* Triggers when the file upload fails for some reason.
+		*
+		* We need to remove the progress bar and show some error message.
+		*/
+		_onFailUpload(e) {
+			const fileId = e.detail.file.id;
+			error({
+				title: e.detail.file.name,
+				message: _("An error occurred while uploading the file.")
+			});
+			Object.entries(e.detail.reasons || {}).forEach(([key, value]) => {
+				if (!key.startsWith("__")) error({ message: `${key}: ${formatReason(value)}` });
+			});
+			this._removeProgress(fileId);
+			this.state.setUploading(fileId, false);
+			const fileItem = this._getFileItemById(fileId);
+			fileItem.attr(this.const.attrFileUploading, "false");
+			show$1(fileItem.find(this.const.selectedFileControl));
+		}
+	};
+	// ckanext/files_upload_widget/assets/ts/widget.ts
+	/**
+	* The `file-upload-widget` CKAN module: options, finding the elements and
+	* binding the events. The behaviour is implemented by the parts that are mixed
+	* in (part-*.ts), on top of the state (state.ts), the templates (views.ts) and
+	* the API client (api.ts).
+	*
+	* A part is a class whose methods declare `this: Widget`. The classes are
+	* never instantiated: their methods are copied into the properties of the
+	* module, so `this` is the module instance, and `Widget` describes all of it.
+	*/
+	var CONST = {
+		fileInputButton: ".btn-file-input",
+		urlInputButton: ".btn-url-input",
+		mediaInputButton: ".btn-media-input",
+		modal: ".modal",
+		status: ".fuw-status",
+		mainWindowBlock: ".fuw-main-window",
+		urlInputBlock: ".fuw-url-input",
+		mediaInputBlock: ".fuw-media-input",
+		selectedBlock: ".fuw-selected-files",
+		cancelBtn: ".fuw-cancel-btn",
+		discardBtn: ".fuw-discard-btn",
+		uploadAllSelectedBtn: ".fuw-upload-all-btn",
+		closeSelectedFilesBtn: ".fuw-close-selected-btn",
+		openSelectedFilesBtn: ".fuw-open-selected-btn",
+		mediaSelectBtn: ".fuw-media-select-btn",
+		dropZone: ".fuw-main-window__dropzone",
+		selectedFiles: ".fuw-selected-files--list",
+		mediaFilesContainer: ".fuw-media-input--files",
+		mediaFilesEmptyContainer: ".fuw-media-input--empty",
+		mediaWindowFooter: ".modal-footer--media",
+		selectedFileItem: "li.fuw-selected-file",
+		mediaFileItem: "li.files--file-item",
+		fileProgressContainer: ".fuw-selected-files--progress",
+		uploadedFilesCounter: ".fuw-uploaded-files-counter",
+		selectedFileControl: ".fuw-selected-files--file-control",
+		attrFileName: "fuw-file-name",
+		attrFileId: "fuw-file-id",
+		attrFileSize: "fuw-file-size",
+		attrFileUploaded: "fuw-file-uploaded",
+		attrFileUploading: "fuw-file-uploading",
+		attrContentType: "fuw-file-content-type",
+		type: TYPE
+	};
+	var OPTIONS = {
+		instanceId: null,
+		fileDownloadPath: "/files/download",
+		maxFiles: 0,
+		maxSize: 0,
+		disableUrl: false,
+		disableMedia: false,
+		galleryPageSize: 30,
+		searchDelay: 300,
+		uploadAction: "file_widget_file_create",
+		uploadLinkAction: "file_widget_link_create"
+	};
+	var bound = (method) => method;
+	var bodyDropGuardBound = false;
+	var Core = class {
+		initialize() {
+			$.proxyAll(this, /_/);
+			if (!this.options.instanceId) {
+				console.error("file-upload-widget: instance ID is required");
+				return;
+			}
+			this.state = new Selection({ maxFiles: this.options.maxFiles });
+			this.el.toggleClass("fuw-single", this.state.single);
+			this.api = new Api(this.sandbox.client, { downloadPath: this.options.fileDownloadPath });
+			this.viewContext = {
+				t: _,
+				downloadUrl: (id) => this.api.downloadUrl(id)
+			};
+			this.progress = {};
+			this.galleryStale = true;
+			this.galleryQuery = "";
+			this.galleryLoaded = 0;
+			this.galleryRequest = 0;
+			this.searchTimer = void 0;
+			this._returnFocusTo = null;
+			this.fileAdapter = new this.sandbox.files.adapters.Standard({ uploadAction: this.options.uploadAction });
+			this.urlAdapter = new this.sandbox.files.adapters.Standard({ uploadAction: this.options.uploadLinkAction });
+			this._findElements();
+			this._bindEvents();
+			this._bindStatus();
+			if (this.options.disableUrl) {
+				hide(this.urlInputBtn).off();
+				this.urlWindow.empty();
+			}
+			if (this.options.disableMedia) {
+				hide(this.mediaInputBtn).off();
+				this.mediaWindow.empty();
+			}
+			this._recreateSelectedFiles();
+			this._updateUploadedFilesCounter();
+		}
+		teardown() {
+			this.state.items.forEach((item) => this._revokePreview(item));
+			this.el.off("paste", bound(this._onPaste));
+			this.el.off("focusin", bound(this._bindStatus));
+			this.el.closest("form").off("submit", bound(this._onFormSubmit));
+		}
+		_bindStatus() {
+			bindRegion(this.statusEl.get(0));
+		}
+		_findElements() {
+			const find = (selector) => this.el.find(selector);
+			const c = this.const;
+			this.modalEl = find(c.modal);
+			this.statusEl = find(c.status);
+			this.baseContent = this.modalEl.find(".modal-content").not(c.selectedBlock);
+			this.fileInputBtn = find(c.fileInputButton);
+			this.urlInputBtn = find(c.urlInputButton);
+			this.mediaInputBtn = find(c.mediaInputButton);
+			this.mainWindow = find(c.mainWindowBlock);
+			this.urlWindow = find(c.urlInputBlock);
+			this.mediaWindow = find(c.mediaInputBlock);
+			this.mediaWindowFooter = find(c.mediaWindowFooter);
+			this.selectionWindow = find(c.selectedBlock);
+			this.fileIdsInput = find(".fuw-value-input");
+			this.fileSearchInput = find(".fuw-media-input--search");
+			this.mediaSelectBtn = find(c.mediaSelectBtn);
+			this.cancelFileSelectBtn = find(".btn-cancel-file-select");
+			this.dropZoneArea = find(c.dropZone);
+			this.fileInput = find("input[type=\"file\"]");
+			this.urlInput = this.urlWindow.find("input");
+			this.selectedFilesContainer = find(c.selectedFiles);
+			this.urlImportBtn = this.urlWindow.find(".btn-url-import");
+			this.mediaFilesContainer = find(c.mediaFilesContainer);
+			this.mediaFilesEmptyContainer = find(c.mediaFilesEmptyContainer);
+			this.mediaMoreBtn = find(".fuw-media-input--more");
+			this.uploadedFilesCounter = find(c.uploadedFilesCounter);
+			this.cancelBtn = find(c.cancelBtn);
+			this.discardBtn = find(c.discardBtn);
+			this.closeSelectedFilesBtn = find(c.closeSelectedFilesBtn);
+			this.openSelectedFilesBtn = find(c.openSelectedFilesBtn);
+			this.uploadAllSelectedBtn = find(c.uploadAllSelectedBtn);
+		}
+		_bindEvents() {
+			this.fileInputBtn.on("click", bound(this._onFileInputTriggered));
+			this.modalEl.on("keydown", bound(this._onModalKeydown));
+			this.modalEl.get(0)?.addEventListener("shown.bs.modal", bound(this._onModalShown));
+			this.modalEl.on("shown.bs.modal", bound(this._onModalShown));
+			this.el.on("focusin", bound(this._bindStatus));
+			this.urlInputBtn.on("click", bound(this._onUrlInputTriggered));
+			this.cancelBtn.on("click", bound(this._onCancelAction));
+			this.fileSearchInput.on("input", bound(this._onFileSearch));
+			this.mediaMoreBtn.on("click", bound(this._onLoadMoreFiles));
+			this.urlImportBtn.on("click", bound(this._onUrlImport));
+			this.urlInput.on("keydown", bound(this._onUrlKeydown));
+			this.fileSearchInput.on("keydown", bound(this._onSearchKeydown));
+			this.mediaInputBtn.on("click", bound(this._onMediaInputTriggered));
+			this.mediaSelectBtn.on("click", bound(this._onMediaFilesSelected));
+			this.cancelFileSelectBtn.on("click", bound(this._onCancelMediaFileSelect));
+			this.discardBtn.on("click", bound(this._onDiscardSelectedFiles));
+			this.uploadAllSelectedBtn.on("click", bound(this._onUploadAllSelectedFiles));
+			this.closeSelectedFilesBtn.on("click", bound(this._onCloseSelectedFiles));
+			this.fileInput.on("change", bound(this._onFileSelected));
+			this.openSelectedFilesBtn.on("click", bound(this._onOpenSelectedFiles));
+			[this.fileAdapter, this.urlAdapter].forEach((adapter) => {
+				adapter.addEventListener("progress", (e) => this._onUploadProgress(e));
+				adapter.addEventListener("finish", (e) => this._onFinishUpload(e));
+				adapter.addEventListener("fail", (e) => this._onFailUpload(e));
+			});
+			this.el.closest("form").on("submit", bound(this._onFormSubmit));
+			this.selectionWindow.on("click", ".file-tile--file-remove", bound(this._onRemoveSelectedFile));
+			this.selectionWindow.on("click", ".file-tile--file-upload", bound(this._onUploadSelectedFile));
+			this.mediaFilesContainer.on("change", "li.files--file-item input", bound(this._onMediaFileCheck));
+			this.el.on("paste", bound(this._onPaste));
+			this.dropZoneArea.on("drop", bound(this._onDropFile));
+			this.dropZoneArea.on("dragenter dragover dragleave drop", bound(this._preventDropDefaults));
+			this.dropZoneArea.on("dragenter dragover", bound(this._highlightDropZone));
+			this.dropZoneArea.on("dragleave drop", bound(this._unhighlightDropZone));
+			if (!bodyDropGuardBound) {
+				bodyDropGuardBound = true;
+				[
+					"dragenter",
+					"dragover",
+					"dragleave",
+					"drop"
+				].forEach((name) => document.body.addEventListener(name, (e) => e.preventDefault()));
+			}
+		}
+	};
+	var PARTS = [
+		Core,
+		NavigationPart,
+		SelectionPart,
+		UploadPart,
+		GalleryPart
+	];
+	/** Methods of all the parts, refusing a name that is defined twice */
+	function collectMethods() {
+		const methods = {};
+		PARTS.forEach((part) => {
+			Object.getOwnPropertyNames(part.prototype).filter((name) => name !== "constructor").forEach((name) => {
+				if (name in methods) throw new Error(`file-upload-widget: ${name} is defined twice`);
+				methods[name] = part.prototype[name];
+			});
+		});
+		return methods;
+	}
+	window.ckan.module("file-upload-widget", (_$, translate, i18n) => {
+		setTranslate((text, params) => {
+			if (i18n && typeof i18n._ === "function") return i18n._(text, params);
+			const translated = translate(text);
+			return fmt(typeof translated === "object" && typeof translated.fetch === "function" ? translated.fetch() : String(translated), params);
+		});
+		return {
+			const: CONST,
+			options: { ...OPTIONS },
+			...collectMethods()
+		};
+	});
+})();
+

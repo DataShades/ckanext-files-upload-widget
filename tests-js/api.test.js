@@ -1,6 +1,6 @@
-const { test } = require("node:test");
-const assert = require("node:assert");
-const { Api } = require("../ckanext/files_upload_widget/assets/js/fuw-api.js");
+import assert from "node:assert";
+import { test } from "vitest";
+import { Api } from "../ckanext/files_upload_widget/assets/ts/api";
 
 const clientReturning = (resp, ok = true) => ({
     calls: [],

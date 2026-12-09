@@ -1,8 +1,8 @@
 // Templates are pure functions, so XSS can be checked without a DOM.
-const { test } = require("node:test");
-const assert = require("node:assert");
-const utils = require("../ckanext/files_upload_widget/assets/js/fuw-utils.js");
-const views = require("../ckanext/files_upload_widget/assets/js/fuw-views.js");
+import assert from "node:assert";
+import { test } from "vitest";
+import * as utils from "../ckanext/files_upload_widget/assets/ts/utils";
+import * as views from "../ckanext/files_upload_widget/assets/ts/views";
 
 const ctx = { t: (s) => s, downloadUrl: (id) => `/dl/${id}` };
 const EVIL = `"><img src=x onerror=alert(1)>`;

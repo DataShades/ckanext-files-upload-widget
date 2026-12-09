@@ -308,6 +308,33 @@
                 position: absolute;
                 bottom: 0;
                 width: 100%;
+
+                // a thin bar along the bottom of the item
+                progress {
+                    $bar: var(--bs-primary, #0d6efd);
+                    $track: var(--bs-secondary-bg, #e9ecef);
+
+                    appearance: none;
+                    display: block;
+                    width: 100%;
+                    height: 4px;
+                    border: 0;
+                    background: $track;
+                    color: $bar;
+
+                    &::-webkit-progress-bar {
+                        background: $track;
+                    }
+
+                    &::-webkit-progress-value {
+                        background: $bar;
+                        transition: width 0.2s ease-in-out;
+                    }
+
+                    &::-moz-progress-bar {
+                        background: $bar;
+                    }
+                }
             }
         }
     }

@@ -1,6 +1,6 @@
-const { test } = require("node:test");
-const assert = require("node:assert");
-const { setup } = require("./harness");
+import assert from "node:assert";
+import { test } from "vitest";
+import { setup } from "./harness.js";
 
 const openGallery = async (w) => {
     w.root.find(".btn-media-input").trigger("click");
@@ -8,7 +8,8 @@ const openGallery = async (w) => {
 };
 
 const items = (w) => w.root.find("li.fuw-selected-file");
-const names = (w) => items(w).map((_i, el) => el.getAttribute("fuw-file-name")).get();
+// a Node array: jQuery runs in the realm of the page
+const names = (w) => Array.from(items(w), (el) => el.getAttribute("fuw-file-name"));
 
 // a fake server: filters by `q` and pages by `start`/`rows` like files_file_scan
 const galleryApi = (files) => (action, query) => {
@@ -251,7 +252,31 @@ test("upload uses the right adapter, is not started twice and updates the value"
     assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-id");
     assert.strictEqual(items(w).attr("fuw-file-uploaded"), "true");
     assert.strictEqual(w.mod.state.items.filter((i) => i.file).length, 0);
-    assert.ok(w.progress[0].destroyed);
+    assert.strictEqual(items(w).find("progress").length, 0, "the progress is removed");
+});
+
+test("upload progress is a native <progress> that follows the adapter events", async () => {
+    const w = await setup();
+    w.mod._addLocalFiles([w.makeFile("a.txt"), w.makeFile("b.txt")]);
+    const [fileAdapter] = w.adapters;
+
+    items(w).eq(0).find(".file-tile--file-upload").trigger("click");
+    const bar = items(w).eq(0).find(".fuw-selected-files--progress progress")[0];
+    assert.ok(bar, "a progress element is added to the uploaded item");
+    assert.strictEqual(bar.value, 0);
+    assert.strictEqual(bar.getAttribute("aria-label"), "Upload progress of a.txt");
+    assert.strictEqual(items(w).eq(1).find("progress").length, 0, "the other item has none");
+
+    const file = fileAdapter.uploads[0];
+    fileAdapter.dispatchEvent(new CustomEvent("progress", { detail: { file, loaded: 5, total: 10 } }));
+    assert.strictEqual(bar.value, 0.5);
+
+    // an unknown total doesn't move it
+    fileAdapter.dispatchEvent(new CustomEvent("progress", { detail: { file, loaded: 7, total: 0 } }));
+    assert.strictEqual(bar.value, 0.5);
+
+    fileAdapter.dispatchEvent(new CustomEvent("fail", { detail: { file } }));
+    assert.strictEqual(items(w).find("progress").length, 0, "a failed upload removes it too");
 });
 
 test("failed upload can be retried and tolerates missing reasons", async () => {
@@ -420,7 +445,7 @@ test("widgets on one page keep separate state", async () => {
     a.mod._addLocalFiles([a.makeFile("one.txt")]);
     assert.strictEqual(a.mod.state.count(), 1);
     assert.strictEqual(b.state.count(), 0);
-    assert.notStrictEqual(a.mod.progressBars, b.progressBars);
+    assert.notStrictEqual(a.mod.progress, b.progress);
 });
 
 const paste = (w, { files = [], text = "", target } = {}) => {

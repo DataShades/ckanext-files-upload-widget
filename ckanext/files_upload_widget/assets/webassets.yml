@@ -2,17 +2,8 @@ js:
   filter: rjsmin
   output: ckanext-files-upload-widget/%(version)s-files-upload-widget.js
   contents:
-    - js/vendor/progressbar.min.js
-    - js/fuw-utils.js
-    - js/fuw-state.js
-    - js/fuw-views.js
-    - js/fuw-api.js
-    - js/fuw-notify.js
-    - js/fuw-part-navigation.js
-    - js/fuw-part-selection.js
-    - js/fuw-part-upload.js
-    - js/fuw-part-gallery.js
-    - js/file-upload-widget.js
+    # built from ts/ by `npm run build-scripts`
+    - scripts/files-upload-widget.js
   extra:
     preload:
       - base/main

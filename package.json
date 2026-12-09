@@ -3,14 +3,20 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "gulp build",
-    "dev": "DEBUG=1 gulp dev",
-    "test": "node --test tests-js/*.test.js"
+    "build": "npm run build-scripts && npm run build-styles",
+    "build-scripts": "vite build",
+    "watch-scripts": "vite build -w",
+    "build-styles": "gulp build",
+    "watch-styles": "DEBUG=1 gulp dev",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
   },
   "keywords": [],
   "author": "",
   "license": "AGPL-3.0",
   "devDependencies": {
+    "@types/jquery": "^4.0.1",
+    "@types/node": "^26.6.11",
     "gulp": "^5.0.0",
     "gulp-clean-css": "^4.3.0",
     "gulp-if": "^3.0.0",
@@ -21,6 +27,9 @@
     "jquery": "^3.7.1",
     "jsdom": "^26.0.0",
     "postcss-sort-media-queries": "^6.7.2",
-    "sass": "^1.77.1"
+    "sass": "^1.77.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^4.1.12"
   }
 }

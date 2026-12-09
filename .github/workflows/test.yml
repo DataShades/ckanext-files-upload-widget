@@ -112,4 +112,10 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - run: npm run typecheck
       - run: npm test
+
+      - name: The committed bundle is built from the current sources
+        run: |
+          npm run build-scripts
+          git diff --exit-code -- ckanext/files_upload_widget/assets/scripts
