@@ -89,8 +89,10 @@ ckanext.files_upload_widget.link_storage = widget_link
 
 (On CKAN older than 2.12 the keys start with `ckanext.files.` instead of `ckan.files.`.)
 
-The media gallery lists files with `files_file_scan`, which ckanext-files only
-allows for sysadmins and file owners, so log in as a sysadmin to try it.
+The media gallery lists the files of the current user with `files_file_scan`, which
+ckanext-files only allows for sysadmins and file owners, so log in as a sysadmin to try it.
+Searching by name is done by the server (the `q` parameter of `files_file_scan`, added in
+ckanext-files 1.4.0), so this widget needs that version or newer.
 
 ## Showing the saved files
 
@@ -151,7 +153,10 @@ Passed via `form_attrs` as `data-module-*` attributes.
   IDs that cannot be loaded for other reasons (network, permissions) stay in the
   value, so a temporary failure never wipes the field.
 - The media gallery is requested when it's opened for the first time (and again
-  after an upload), not on every page load.
+  after an upload), not on every page load. It shows `galleryPageSize` files(30) at
+  a time with a "Load more" button, and the search box queries the server
+  `searchDelay` ms(300) after the last keystroke. A new search clears the files
+  checked in the gallery, loading more doesn't.
 - Pressing Enter inside the widget's URL/search inputs doesn't submit the form.
 
 ## Accessibility

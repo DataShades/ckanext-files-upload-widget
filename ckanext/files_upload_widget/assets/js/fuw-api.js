@@ -52,12 +52,24 @@
             return this._get("files_file_show", `?id=${encodeURIComponent(id)}`);
         }
 
-        /** @returns {Promise<Object[]>} list of file details */
-        scanFiles(rows = 1000) {
-            // TODO: server-side search and paging instead of fetching everything
-            return this._get("files_file_scan", `?rows=${rows}`).then(
-                (result) => result.results
-            );
+        /**
+         * Files of the current user, one page at a time.
+         *
+         * @param {Object} opts
+         * @param {String} [opts.q] - part of the file name
+         * @param {Number} [opts.start] - number of files to skip
+         * @param {Number} [opts.rows] - page size
+         * @returns {Promise<{count: Number, results: Object[]}>} `count` is
+         *   the total number of the matching files
+         */
+        scanFiles({ q = "", start = 0, rows = 30 } = {}) {
+            const params = new URLSearchParams({ start, rows });
+
+            if (q) {
+                params.set("q", q);
+            }
+
+            return this._get("files_file_scan", `?${params}`);
         }
     }
 

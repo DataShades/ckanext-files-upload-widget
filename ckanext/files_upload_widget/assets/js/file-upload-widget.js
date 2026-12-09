@@ -114,6 +114,10 @@
                 maxSize: 0,
                 disableUrl: false,
                 disableMedia: false,
+                // files per request of the gallery
+                galleryPageSize: 30,
+                // ms to wait after the last keystroke before searching
+                searchDelay: 300,
                 uploadAction: "file_widget_file_create",
                 uploadLinkAction: "file_widget_link_create",
             },
@@ -141,6 +145,11 @@
                 // The gallery is loaded when it's opened for the first time
                 // and again after every upload.
                 this.galleryStale = true;
+                this.galleryQuery = "";
+                this.galleryLoaded = 0;
+                // number of the latest gallery request, see _loadGallery
+                this.galleryRequest = 0;
+                this.searchTimer = null;
 
                 this.fileAdapter = new this.sandbox.files.adapters.Standard({
                     uploadAction: this.options.uploadAction,
@@ -209,6 +218,7 @@
                 this.urlImportBtn = this.urlWindow.find(".btn-url-import");
                 this.mediaFilesContainer = find(c.mediaFilesContainer);
                 this.mediaFilesEmptyContainer = find(c.mediaFilesEmptyContainer);
+                this.mediaMoreBtn = find(".fuw-media-input--more");
                 this.uploadedFilesCounter = find(c.uploadedFilesCounter);
 
                 this.cancelBtn = find(c.cancelBtn);
@@ -229,6 +239,7 @@
                 this.urlInputBtn.on("click", this._onUrlInputTriggered);
                 this.cancelBtn.on("click", this._onCancelAction);
                 this.fileSearchInput.on("input", this._onFileSearch);
+                this.mediaMoreBtn.on("click", this._onLoadMoreFiles);
                 this.urlImportBtn.on("click", this._onUrlImport);
 
                 // Enter inside of the widget's inputs must not submit the

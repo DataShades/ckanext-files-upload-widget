@@ -10,8 +10,28 @@ const openGallery = async (w) => {
 const items = (w) => w.root.find("li.fuw-selected-file");
 const names = (w) => items(w).map((_i, el) => el.getAttribute("fuw-file-name")).get();
 
-const galleryApi = (files) => (action) =>
-    action === "files_file_scan" ? { result: { results: files } } : { result: {} };
+// a fake server: filters by `q` and pages by `start`/`rows` like files_file_scan
+const galleryApi = (files) => (action, query) => {
+    if (action !== "files_file_scan") {
+        return { result: {} };
+    }
+
+    const params = new URLSearchParams(query);
+    const q = (params.get("q") || "").toLowerCase();
+    const start = Number(params.get("start") || 0);
+    const rows = Number(params.get("rows") || 10);
+    const found = files.filter((f) => f.name.toLowerCase().includes(q));
+
+    return { result: { count: found.length, results: found.slice(start, start + rows) } };
+};
+
+const search = async (w, value) => {
+    w.mod.fileSearchInput.val(value).trigger("input");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await w.settle();
+};
+
+const scans = (w) => w.calls.filter((c) => c.action === "files_file_scan");
 
 const media = (n) =>
     Array.from({ length: n }, (_v, i) => ({
@@ -40,28 +60,108 @@ test("media gallery names are escaped", async () => {
     assert.strictEqual(w.root.find("li.files--file-item").length, 1);
 });
 
-test("gallery search accepts regex characters and does not break markup", async () => {
+test("gallery search is done by the server and highlights the match", async () => {
     const w = await setup({
+        options: { searchDelay: 0 },
         api: galleryApi([
             { id: "1", name: "a(b).txt", size: 1, content_type: "text/plain" },
             { id: "2", name: "amp&co.txt", size: 1, content_type: "text/plain" },
         ]),
     });
     await openGallery(w);
+    const visible = () => w.root.find("li.files--file-item");
 
-    w.mod.fileSearchInput.val("(").trigger("input");
-    const visible = () => w.root.find("li.files--file-item:not(.hidden)");
+    await search(w, "(");
     assert.strictEqual(visible().length, 1);
     assert.strictEqual(visible().find(".highlight").text(), "(");
 
     // "amp" must not match inside the &amp; entity of the escaped name
-    w.mod.fileSearchInput.val("amp").trigger("input");
+    await search(w, "amp");
     assert.strictEqual(visible().length, 1);
     assert.strictEqual(visible().find(".file-name").text(), "amp&co.txt");
 
-    w.mod.fileSearchInput.val("nothing").trigger("input");
+    await search(w, "nothing");
     assert.strictEqual(visible().length, 0);
     assert.ok(!w.root.find(".fuw-media-input--empty").hasClass("hidden"));
+    assert.ok(w.root.find(".fuw-media-input--files").hasClass("hidden"));
+
+    // the query reaches the server as typed
+    assert.strictEqual(new URLSearchParams(scans(w).pop().query).get("q"), "nothing");
+});
+
+test("typing is debounced: one request after the last keystroke", async () => {
+    const w = await setup({ options: { searchDelay: 20 }, api: galleryApi(media(3)) });
+    await openGallery(w);
+
+    for (const value of ["f", "fi", "file-1"]) {
+        w.mod.fileSearchInput.val(value).trigger("input");
+    }
+    assert.strictEqual(scans(w).length, 1, "nothing is sent while typing");
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    await w.settle();
+
+    assert.strictEqual(scans(w).length, 2);
+    assert.strictEqual(new URLSearchParams(scans(w)[1].query).get("q"), "file-1");
+    assert.strictEqual(w.root.find("li.files--file-item").length, 1);
+});
+
+test("a request that never answers does not block a newer search", async () => {
+    const w = await setup({
+        options: { searchDelay: 0 },
+        api: (action, query) => {
+            if (action !== "files_file_scan") {
+                return { result: {} };
+            }
+            const q = new URLSearchParams(query).get("q");
+
+            return q === "old" ? { pending: true } : galleryApi(media(2))(action, query);
+        },
+    });
+    await openGallery(w);
+
+    await search(w, "old");
+    await search(w, "file-0");
+    assert.strictEqual(w.root.find("li.files--file-item").length, 1);
+});
+
+test("load more appends the next page until everything is shown", async () => {
+    const w = await setup({ options: { galleryPageSize: 2 }, api: galleryApi(media(5)) });
+    const more = () => w.root.find(".fuw-media-input--more");
+    const count = () => w.root.find("li.files--file-item").length;
+    const click = async () => {
+        more().trigger("click");
+        await w.settle();
+    };
+
+    await openGallery(w);
+    assert.strictEqual(count(), 2);
+    assert.ok(!more().hasClass("hidden"));
+
+    await click();
+    assert.strictEqual(count(), 4);
+
+    await click();
+    assert.strictEqual(count(), 5);
+    assert.ok(more().hasClass("hidden"));
+    assert.deepStrictEqual(
+        scans(w).map((c) => new URLSearchParams(c.query).get("start")),
+        ["0", "2", "4"]
+    );
+});
+
+test("the checked files survive loading more, but not a new search", async () => {
+    const w = await setup({ options: { galleryPageSize: 2, searchDelay: 0 }, api: galleryApi(media(5)) });
+    await openGallery(w);
+
+    w.root.find("li.files--file-item input").first().prop("checked", true).trigger("change");
+    w.root.find(".fuw-media-input--more").trigger("click");
+    await w.settle();
+    assert.strictEqual(w.root.find("li.files--file-item input:checked").length, 1);
+
+    await search(w, "file-3");
+    assert.strictEqual(w.root.find("li.files--file-item input:checked").length, 0);
+    assert.strictEqual(w.root.find(".fuw-media-select-btn span").text(), "0");
 });
 
 test("several media files can be checked and selected up to the limit", async () => {
@@ -275,7 +375,7 @@ test("a failed gallery request is retried on the next opening", async () => {
                 ? { result: {} }
                 : fail
                   ? { error: { message: "boom" } }
-                  : { result: { results: media(1) } },
+                  : { result: { count: 1, results: media(1) } },
     });
 
     await openGallery(w);
@@ -485,11 +585,11 @@ test("toasts and changes are announced in the live region", async () => {
 });
 
 test("the gallery announces the number of files", async () => {
-    const w = await setup({ api: galleryApi(media(3)) });
+    const w = await setup({ options: { searchDelay: 0 }, api: galleryApi(media(3)) });
     await openGallery(w);
     assert.strictEqual(status(w), "Files found: 3");
 
-    w.root.find(".fuw-media-input--search").val("zzz").trigger("input");
+    await search(w, "zzz");
     assert.strictEqual(status(w), "No files found");
 });
 

@@ -60,6 +60,7 @@ const FIXTURE = (accept = "*", value = "") => `
   <div class="fuw-media-input hidden">
     <input type="search" class="fuw-media-input--search" disabled>
     <ul class="fuw-media-input--files"></ul>
+    <button type="button" class="fuw-media-input--more hidden"></button>
     <div class="fuw-media-input--empty"></div>
   </div>
   <div class="modal-footer modal-footer--media hidden">

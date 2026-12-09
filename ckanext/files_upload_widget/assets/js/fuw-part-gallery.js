@@ -14,8 +14,8 @@
     window.fuw.parts.gallery = function ($, _) {
         return {
             /**
-             * Load the files for the gallery if we haven't done it yet or if
-             * they are outdated.
+             * Load the first page of the gallery if we haven't done it yet or
+             * if it's outdated.
              */
             _ensureGalleryLoaded: function () {
                 if (this.options.disableMedia || !this.galleryStale) {
@@ -23,80 +23,111 @@
                 }
 
                 this.galleryStale = false;
-
-                this.api.scanFiles().then(
-                    (files) => this._renderGallery(files),
-                    (error) => {
-                        // let the next opening try again
-                        this.galleryStale = true;
-
-                        notify.error({
-                            message:
-                                error.message ||
-                                _("Cannot load the list of files."),
-                        });
-                    }
-                );
-            },
-
-            _renderGallery: function (files) {
-                this.mediaFilesContainer.toggleEl(files.length);
-                this.mediaFilesEmptyContainer.toggleEl(files.length === 0);
-                this._announceGalleryResults(files.length);
-
-                this.mediaFilesContainer.empty();
-
-                files.forEach((file) => {
-                    this.mediaFilesContainer.append(
-                        $(views.mediaItem(file, this.options.instanceId, this.viewContext))
-                    );
-                });
-
-                // keep the filter the user have typed
-                if (this.fileSearchInput.val()) {
-                    this._onFileSearch();
-                }
+                this._loadGallery(false);
             },
 
             /**
-             * Hide files that don't match the search query and highlight the
-             * matching part of the name. If there are no visible files show
-             * empty state message.
+             * Request a page of files matching the current query. A response
+             * that is not the latest one is dropped, so a slow answer to an
+             * old query cannot overwrite the newer results.
+             *
+             * @param {Boolean} append - add the next page to the list
+             *   instead of replacing it with the first one
+             */
+            _loadGallery: function (append) {
+                const token = ++this.galleryRequest;
+                const query = this.galleryQuery;
+
+                this.mediaMoreBtn.prop("disabled", true);
+
+                this.api
+                    .scanFiles({
+                        q: query,
+                        start: append ? this.galleryLoaded : 0,
+                        rows: this.options.galleryPageSize,
+                    })
+                    .then(
+                        (result) => {
+                            if (token === this.galleryRequest) {
+                                this._renderGallery(result, append, query);
+                            }
+                        },
+                        (error) => {
+                            if (token !== this.galleryRequest) {
+                                return;
+                            }
+
+                            // let the next opening try again
+                            this.galleryStale = true;
+                            this.mediaMoreBtn.prop("disabled", false);
+
+                            notify.error({
+                                message:
+                                    error.message ||
+                                    _("Cannot load the list of files."),
+                            });
+                        }
+                    );
+            },
+
+            _renderGallery: function (result, append, query) {
+                const files = result.results;
+
+                if (!append) {
+                    this.mediaFilesContainer.empty();
+                    this.galleryLoaded = 0;
+                    // the checked files are gone together with the old list
+                    this._updateMediaSelection();
+                }
+
+                files.forEach((file) => {
+                    const item = $(
+                        views.mediaItem(file, this.options.instanceId, this.viewContext)
+                    );
+
+                    if (query) {
+                        item.find("label span.file-name").html(
+                            views.highlightedName(file.name, query)
+                        );
+                    }
+
+                    this.mediaFilesContainer.append(item);
+                });
+
+                this.galleryLoaded += files.length;
+
+                const isEmpty = this.galleryLoaded === 0;
+
+                this.mediaFilesContainer.toggleEl(!isEmpty);
+                this.mediaFilesEmptyContainer.toggleEl(isEmpty);
+                this.mediaMoreBtn.prop("disabled", false);
+                this.mediaMoreBtn.toggleEl(this.galleryLoaded < result.count);
+                this._announceGalleryResults(result.count);
+            },
+
+            _onLoadMoreFiles: function (e) {
+                this._loadGallery(true);
+            },
+
+            /**
+             * Search on the server, after the user stops typing.
              *
              * @param {Event} e
              */
             _onFileSearch: function (e) {
-                const search = this.fileSearchInput.val().trim().toLowerCase();
-                let isEmpty = true;
+                clearTimeout(this.searchTimer);
 
-                this.mediaWindow
-                    .find(this.const.mediaFileItem)
-                    .each((_i, element) => {
-                        const name = $(element).attr(this.const.attrFileName) || "";
+                this.searchTimer = setTimeout(() => {
+                    const query = this.fileSearchInput.val().trim();
 
-                        if (search && name.toLowerCase().indexOf(search) === -1) {
-                            $(element).hideEl();
+                    if (query === this.galleryQuery) {
+                        return;
+                    }
 
-                            return;
-                        }
-
-                        $(element).showEl();
-                        isEmpty = false;
-
-                        $(element)
-                            .find("label span.file-name")
-                            .html(views.highlightedName(name, search));
-                    });
-
-                this.mediaFilesEmptyContainer.toggleEl(isEmpty);
-                this.mediaFilesContainer.toggleEl(!isEmpty);
-                this._announceGalleryResults(
-                    isEmpty
-                        ? 0
-                        : this.mediaWindow
-                              .find(this.const.mediaFileItem)
-                              .not(".hidden").length
-                );
+                    this.galleryQuery = query;
+                    this.galleryStale = false;
+                    this._loadGallery(false);
+                }, this.options.searchDelay);
             },
 
             _announceGalleryResults: function (count) {
