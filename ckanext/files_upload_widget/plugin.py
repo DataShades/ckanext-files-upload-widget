@@ -8,6 +8,7 @@ from ckan.lib.plugins import DefaultTranslation
 
 
 @tk.blanket.helpers
+@tk.blanket.validators
 @tk.blanket.actions
 @tk.blanket.auth_functions
 @tk.blanket.config_declarations

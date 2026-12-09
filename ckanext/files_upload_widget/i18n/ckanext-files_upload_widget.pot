@@ -154,3 +154,6 @@ msgstr ""
 msgid "Upload all"
 msgstr ""
 
+#, python-format
+msgid "%(name)s is too large. The maximum size is %(size)s."
+msgstr ""

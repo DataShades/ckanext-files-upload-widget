@@ -32,16 +32,18 @@ dataset_fields:
   label: Organization
   preset: dataset_organization
 
-# One image: the limit, `accept` for the file dialog and for drag and drop,
-# no import by URL.
+# One image: the limits of number and size (the validator enforces the size on the
+# server), `accept` for the file dialog and for drag and drop, no import by URL.
 - field_name: cover_image
   label: Cover image
   form_snippet: files_upload_widget.html
   display_snippet: files_upload_widget.html
   accept: image/*
+  validators: ignore_missing unicode_safe fuw_max_size
   help_text: A single image. Try dropping a non-image file on it, or a second image.
   form_attrs:
     data-module-max-files: 1
+    data-module-max-size: 2097152
     data-module-disable-url: true
 
 # A few documents: `accept` with extensions and a limit; the gallery is on.

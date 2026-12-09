@@ -124,6 +124,28 @@ Restricts the types of files, using the syntax of the HTML `accept` attribute
 (`image/*`, `.csv,.xlsx`, `application/pdf`). It is enforced for the file
 dialog **and** for drag and drop. Default: `*`.
 
+### Size limit on the server
+
+`data-module-max-size` alone is only checked by the browser. Add the `fuw_max_size`
+validator to the field to enforce the same limit when the entity is saved:
+
+```yaml
+- field_name: attachments
+  form_snippet: files_upload_widget.html
+  validators: ignore_missing unicode_safe fuw_max_size
+  form_attrs:
+    data-module-max-size: 2097152   # 2 MiB
+```
+
+- Every file of the value is checked, including files picked from the media gallery
+  or set through the API. A file that was saved before the limit was lowered has to
+  be removed before the entity can be saved again.
+- A file imported by URL has the size that the remote server reported. If it
+  reported none, the file passes.
+- The validator does not stop the upload itself: a rejected file stays in the
+  storage. To refuse big uploads, set `max_size` of the storage
+  (`ckan.files.storage.<name>.max_size`, or `ckanext.files.*` before CKAN 2.12).
+
 ### JavaScript options
 
 Passed via `form_attrs` as `data-module-*` attributes.
@@ -131,7 +153,7 @@ Passed via `form_attrs` as `data-module-*` attributes.
 | Option | Attribute | Default | Description |
 | :--- | :--- | :--- | :--- |
 | **maxFiles** | `data-module-max-files` | `0` | Maximum number of files in the field. `0` means unlimited. `1` turns on the single-file mode: a new file replaces the current one and is uploaded right away, with no list to confirm. |
-| **maxSize** | `data-module-max-size` | `0` | Maximum size of a file, in bytes. `0` means no limit. Checked in the browser and shown under the drop zone; the storage still enforces its own limit. |
+| **maxSize** | `data-module-max-size` | `0` | Maximum size of a file, in bytes. `0` means no limit. Checked in the browser and shown under the drop zone. To enforce it on the server, add the [`fuw_max_size`](#size-limit-on-the-server) validator. |
 | **disableUrl** | `data-module-disable-url` | `false` | Hide the URL import. |
 | **disableMedia** | `data-module-disable-media` | `false` | Hide the media gallery (and skip loading the list of files). |
 | **uploadAction** | `data-module-upload-action` | `file_widget_file_create` | API action for local files. |
