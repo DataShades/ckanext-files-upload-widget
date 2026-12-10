@@ -15,7 +15,6 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "Framework :: CKAN",
 ]
 
 keywords = [ "CKAN", "files", "upload", "resource", ]
@@ -58,7 +57,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages]
-find = {}
+# only the extension: not demo/ and other tooling next to it
+find = {include = ["ckanext*"]}
 
 [tool.pytest.ini_options]
 # browser tests need a running CKAN, run them explicitly: `pytest -m e2e`
