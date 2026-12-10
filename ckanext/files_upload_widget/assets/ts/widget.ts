@@ -17,8 +17,9 @@ import { NavigationPart } from "./part-navigation";
 import { ReorderPart, type ReorderDrag } from "./part-reorder";
 import { SelectionPart } from "./part-selection";
 import { UploadPart } from "./part-upload";
+import { TaskQueue } from "./queue";
 import { Selection } from "./state";
-import { TYPE, type Adapter, type Sandbox, type UploadEvent } from "./types";
+import { TYPE, type Sandbox } from "./types";
 import { fmt } from "./utils";
 import type { ViewContext } from "./views";
 
@@ -75,6 +76,17 @@ const OPTIONS = {
     searchDelay: 300,
     uploadAction: "file_widget_file_create",
     uploadLinkAction: "file_widget_link_create",
+    // starts a multipart upload in the storage of the widget
+    multipartAction: "file_widget_multipart_start",
+    // bytes, files of this size and bigger are uploaded in parts. Set by the
+    // template: 0 when the storage doesn't support multipart uploads
+    multipartThreshold: 0,
+    // files that are uploaded at the same time, 0 means no limit
+    uploadConcurrency: 3,
+    // attempts after a failed request(not after a refusal of the API)
+    uploadRetries: 3,
+    // ms before the first retry, doubled for every next one
+    retryDelay: 1000,
 };
 
 /** What CKAN puts on every module instance */
@@ -126,6 +138,9 @@ interface Fields {
     viewContext: ViewContext;
     /** Progress elements of the files that are being uploaded: id -> element */
     progress: Record<string, HTMLProgressElement>;
+    /** Uploads that are running or waiting for their turn: id -> how to cancel it */
+    uploads: Record<string, AbortController>;
+    uploadQueue: TaskQueue;
     /** The gallery is loaded when it's opened for the first time and again after every upload. */
     galleryStale: boolean;
     galleryQuery: string;
@@ -133,8 +148,6 @@ interface Fields {
     /** Number of the latest gallery request, see _loadGallery */
     galleryRequest: number;
     searchTimer: ReturnType<typeof setTimeout> | undefined;
-    fileAdapter: Adapter;
-    urlAdapter: Adapter;
     /** Where the focus goes back when the current window is closed */
     _returnFocusTo: JQuery | null;
     /** The selected file that is being dragged to a new position */
@@ -176,6 +189,8 @@ class Core {
         };
 
         this.progress = {};
+        this.uploads = {};
+        this.uploadQueue = new TaskQueue(Number(this.options.uploadConcurrency) || 0);
         this.galleryStale = true;
         this.galleryQuery = "";
         this.galleryLoaded = 0;
@@ -183,13 +198,6 @@ class Core {
         this.searchTimer = undefined;
         this._returnFocusTo = null;
         this.reorderDrag = null;
-
-        this.fileAdapter = new this.sandbox.files.adapters.Standard({
-            uploadAction: this.options.uploadAction,
-        });
-        this.urlAdapter = new this.sandbox.files.adapters.Standard({
-            uploadAction: this.options.uploadLinkAction,
-        });
 
         this._findElements();
         this._bindEvents();
@@ -210,6 +218,7 @@ class Core {
     }
 
     teardown(this: Widget): void {
+        this._abortUploads();
         this.state.items.forEach((item) => this._revokePreview(item));
         this.el.off("paste", bound(this._onPaste));
         this.el.off("focusin", bound(this._bindStatus));
@@ -288,12 +297,6 @@ class Core {
         this.fileInput.on("change", bound(this._onFileSelected));
         this.openSelectedFilesBtn.on("click", bound(this._onOpenSelectedFiles));
 
-        [this.fileAdapter, this.urlAdapter].forEach((adapter) => {
-            adapter.addEventListener("progress", (e) => this._onUploadProgress(e as UploadEvent));
-            adapter.addEventListener("finish", (e) => this._onFinishUpload(e as UploadEvent));
-            adapter.addEventListener("fail", (e) => this._onFailUpload(e as UploadEvent));
-        });
-
         // Do not let the form be submitted with the files that
         // were selected, but never made it to the field value.
         this.el.closest("form").on("submit", bound(this._onFormSubmit));
@@ -301,6 +304,7 @@ class Core {
         // Bind events on non existing elements
         this.selectionWindow.on("click", ".file-tile--file-remove", bound(this._onRemoveSelectedFile));
         this.selectionWindow.on("click", ".file-tile--file-upload", bound(this._onUploadSelectedFile));
+        this.selectionWindow.on("click", ".file-tile--file-cancel", bound(this._onCancelUpload));
         this.selectionWindow.on("pointerdown", this.const.reorderHandle, bound(this._onReorderStart));
         this.selectionWindow.on("keydown", this.const.reorderHandle, bound(this._onReorderKeydown));
         this.mediaFilesContainer.on("change", "li.files--file-item input", bound(this._onMediaFileCheck));

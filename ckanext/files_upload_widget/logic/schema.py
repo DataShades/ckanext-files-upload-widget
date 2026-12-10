@@ -21,3 +21,22 @@ def file_create(
         "name": [ignore_empty, unicode_safe],
         "__extras": [ignore],
     }
+
+
+@tk.validator_args
+def multipart_start(
+    not_empty: types.Validator,
+    ignore_missing: types.Validator,
+    int_validator: types.Validator,
+    unicode_safe: types.Validator,
+    ignore: types.Validator,
+) -> types.Schema:
+    """What the widget sends to start a multipart upload. The storage is chosen by the widget."""
+    return {
+        "name": [not_empty, unicode_safe],
+        "size": [not_empty, int_validator],
+        "content_type": [not_empty, unicode_safe],
+        "hash": [ignore_missing, unicode_safe],
+        "sample": [ignore_missing],
+        "__extras": [ignore],
+    }

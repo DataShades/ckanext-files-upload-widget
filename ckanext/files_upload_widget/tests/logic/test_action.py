@@ -50,6 +50,40 @@ class TestFileWidgetFileCreate:
 
 
 @pytest.mark.usefixtures("with_plugins", "clean_db")
+class TestFileWidgetMultipartStart:
+    """Big files: the start of a multipart upload.
+
+    The test storage(Redis) cannot do multipart uploads, so ckanext-files refuses
+    them. The refusal shows which storage the widget has passed on.
+    """
+
+    def test_upload_goes_to_the_upload_storage(self):
+        """Verify the upload is started in the configured storage and the client cannot choose another one."""
+        with pytest.raises(tk.ValidationError) as error:
+            call_action(
+                "file_widget_multipart_start",
+                name="big.bin",
+                size=100,
+                content_type="application/octet-stream",
+                storage="unknown",
+            )
+
+        # an unknown storage would be reported as such
+        assert error.value.error_dict == {"storage": ["Operation is not supported"]}
+
+    @pytest.mark.parametrize("missing", ["name", "size", "content_type"])
+    def test_file_details_are_required(self, missing: str):
+        """Verify the name, size and type of the file must be sent."""
+        data = {"name": "big.bin", "size": 100, "content_type": "application/octet-stream"}
+        del data[missing]
+
+        with pytest.raises(tk.ValidationError) as error:
+            call_action("file_widget_multipart_start", **data)
+
+        assert missing in error.value.error_dict
+
+
+@pytest.mark.usefixtures("with_plugins", "clean_db")
 class TestFileWidgetLinkCreate:
     """Files imported by URL."""
 

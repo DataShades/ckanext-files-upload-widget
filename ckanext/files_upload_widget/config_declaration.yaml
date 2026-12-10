@@ -11,3 +11,13 @@ groups:
         editable: true
         default: link
         description: Name of the ckanext-files storage that registers files imported by URL.
+
+      - key: ckanext.files_upload_widget.multipart_threshold
+        type: int
+        editable: true
+        default: 52428800
+        description: |
+          Files of this size (in bytes) and bigger are uploaded in parts, and a failed
+          upload continues where it stopped. Works only if the upload storage supports
+          multipart uploads (e.g. S3), otherwise every file is sent at once. `0` turns
+          it off.

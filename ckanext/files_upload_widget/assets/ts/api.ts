@@ -25,9 +25,13 @@ export class Api {
 
     /** @returns `result` of the API response. Rejects with an {@link ApiError}. */
     _get<T>(action: string, query: string): Promise<T> {
+        return this._call("GET", action, query);
+    }
+
+    _call<T>(method: "GET" | "POST", action: string, query: string | object): Promise<T> {
         return new Promise((resolve, reject) => {
             this.client.call(
-                "GET",
+                method,
                 action,
                 query,
                 (data) => resolve(data.result),
@@ -41,6 +45,11 @@ export class Api {
                 },
             );
         });
+    }
+
+    /** Remove a file, e.g. an incomplete upload that was canceled. */
+    deleteFile(id: string): Promise<unknown> {
+        return this._call("POST", "files_file_delete", { id });
     }
 
     showFile(id: string): Promise<FileDetails> {

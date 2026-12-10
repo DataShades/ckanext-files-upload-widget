@@ -7,9 +7,9 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: ckanext-files-upload-widget 0.8.0\n"
+"Project-Id-Version: ckanext-files-upload-widget 0.9.0\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 20:12+0000\n"
+"POT-Creation-Date: 2026-12-09 23:29+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,6 +17,14 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
+
+#: ckanext/files_upload_widget/assets/ts/adapters.ts:43
+msgid "The file is too large for the server."
+msgstr ""
+
+#: ckanext/files_upload_widget/assets/ts/adapters.ts:46
+msgid "The server cannot be reached."
+msgstr ""
 
 #: ckanext/files_upload_widget/assets/ts/part-gallery.ts:64
 msgid "Cannot load the list of files."
@@ -28,7 +36,7 @@ msgid "Files found: %(count)s"
 msgstr ""
 
 #: ckanext/files_upload_widget/assets/ts/part-gallery.ts:123
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:133
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:134
 msgid "No files found"
 msgstr ""
 
@@ -85,20 +93,38 @@ msgstr ""
 msgid "File with id %(id)s cannot be loaded."
 msgstr ""
 
-#: ckanext/files_upload_widget/assets/ts/part-upload.ts:49
+#: ckanext/files_upload_widget/assets/ts/part-upload.ts:64
 msgid "The file is not available anymore. Select it again."
 msgstr ""
 
-#: ckanext/files_upload_widget/assets/ts/part-upload.ts:131
+#: ckanext/files_upload_widget/assets/ts/part-upload.ts:79
+msgid "Waiting…"
+msgstr ""
+
+#: ckanext/files_upload_widget/assets/ts/part-upload.ts:118
+#, python-format
+msgid "Retrying in %(seconds)s s…"
+msgstr ""
+
+#: ckanext/files_upload_widget/assets/ts/part-upload.ts:180
+#, python-format
+msgid "The upload of %(name)s is canceled."
+msgstr ""
+
+#: ckanext/files_upload_widget/assets/ts/part-upload.ts:286
 msgid "File has been uploaded."
 msgstr ""
 
-#: ckanext/files_upload_widget/assets/ts/part-upload.ts:149
+#: ckanext/files_upload_widget/assets/ts/part-upload.ts:302
+msgid "The upload has failed. Check the connection and try again."
+msgstr ""
+
+#: ckanext/files_upload_widget/assets/ts/part-upload.ts:303
 msgid "An error occurred while uploading the file."
 msgstr ""
 
 #: ckanext/files_upload_widget/assets/ts/views.ts:33
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:35
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:36
 msgid "Upload"
 msgstr ""
 
@@ -117,15 +143,24 @@ msgid "Remove %(name)s"
 msgstr ""
 
 #: ckanext/files_upload_widget/assets/ts/views.ts:37
-msgid "Drag or use the arrow keys to change the order"
+msgid "Cancel the upload"
 msgstr ""
 
 #: ckanext/files_upload_widget/assets/ts/views.ts:38
 #, python-format
+msgid "Cancel the upload of %(name)s"
+msgstr ""
+
+#: ckanext/files_upload_widget/assets/ts/views.ts:39
+msgid "Drag or use the arrow keys to change the order"
+msgstr ""
+
+#: ckanext/files_upload_widget/assets/ts/views.ts:40
+#, python-format
 msgid "Move %(name)s"
 msgstr ""
 
-#: ckanext/files_upload_widget/assets/ts/views.ts:81
+#: ckanext/files_upload_widget/assets/ts/views.ts:86
 #, python-format
 msgid "Upload progress of %(name)s"
 msgstr ""
@@ -139,97 +174,97 @@ msgstr ""
 msgid "File is not available"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:23
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:24
 msgid "This field is required"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:56
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:57
 msgid "Upload files"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:60
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:147
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:61
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:148
 msgid "Back"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:61
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:62
 msgid "Selected files:"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:62
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:148
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:63
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:149
 msgid "Close"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:69
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:70
 msgid "Drag and drop files here"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:70
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:71
 msgid "or paste an image or a URL"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:73
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:74
 msgid "Any type of file is allowed."
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:75
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:76
 #, python-format
 msgid "Allowed file types: %(types)s."
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:77
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:78
 #, python-format
 msgid "Maximum size of a file: %(size)s."
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:81
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:82
 msgid "OR"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:85
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:86
 msgid "Browse files"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:89
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:90
 msgid "URL"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:93
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:94
 msgid "Media gallery"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:105
 #: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:106
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:107
 msgid "Enter URL to import a file"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:108
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:109
 msgid "Import"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:115
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:119
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:116
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:120
 msgid "Search files..."
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:130
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:131
 msgid "Load more"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:139
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:140
 msgid "Select"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:140
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:141
 msgid "Cancel"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:157
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:158
 msgid "Discard"
 msgstr ""
 
-#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:158
+#: ckanext/files_upload_widget/templates/scheming/form_snippets/files_upload_widget.html:159
 msgid "Upload all"
 msgstr ""
 

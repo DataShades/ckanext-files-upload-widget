@@ -11,7 +11,10 @@ Users can:
 - upload files from their device: browse, drag and drop or paste;
 - import a file by URL;
 - pick files uploaded before from a media gallery, with search;
-- upload several files at once, with progress;
+- upload several files at once, with progress. A few files go at a time, the
+  rest wait for their turn;
+- cancel an upload. A failed request is retried, and big files are uploaded in
+  parts, so an interrupted upload continues where it stopped;
 - change the order of the files, by dragging or with the keyboard.
 
 > This widget used to be shipped inside ckanext-files. See [Migration](#migration).
@@ -54,6 +57,7 @@ Then use the snippets in a scheming schema:
 | --- | --- | --- |
 | `ckanext.files_upload_widget.storage` | `default` | ckanext-files storage for files uploaded from the device. |
 | `ckanext.files_upload_widget.link_storage` | `link` | ckanext-files storage (`files:link` type) for files imported by URL. |
+| `ckanext.files_upload_widget.multipart_threshold` | `52428800` (50 MiB) | Files of this size and bigger are uploaded in parts. `0` turns it off. See [Big files](#big-files). |
 
 The storages are not created for you. A user can use the widget only if
 ckanext-files allows them to upload into these storages, e.g. with the
@@ -107,6 +111,7 @@ the default, and an unknown option is reported in the log.
 | `data-module-disable-media` | `false` | Hide the media gallery. |
 | `data-module-upload-action` | `file_widget_file_create` | API action for local files. Use your own to validate files, attach them to an entity or store them elsewhere. |
 | `data-module-upload-link-action` | `file_widget_link_create` | API action for URLs. |
+| `data-module-upload-concurrency` | `3` | How many files are uploaded at the same time. `0` means all at once. |
 
 ### Size limit on the server
 
@@ -125,9 +130,27 @@ It checks every file of the value, including ones picked from the gallery. A fil
 imported by URL passes if the remote server didn't report its size. The upload
 itself is not stopped: to refuse big files in the storage, set its `max_size`.
 
+## Big files
+
+If the upload storage supports multipart uploads (e.g. `files:s3`),
+files from `multipart_threshold` up are sent in parts of 5 MiB. If the connection
+drops, the upload continues from the last part that arrived, instead of from the
+beginning. Storages without multipart support (`files:fs`, `files:redis`) get every
+file in one request. Then make sure the web server accepts requests as big as your
+biggest file, e.g. `client_max_body_size` of nginx.
+
+A multipart upload starts with the `file_widget_multipart_start` action. It is
+allowed to the same users as `file_widget_file_create`.
+
+A canceled multipart upload is removed. If the user leaves the page in the middle
+of an upload, the incomplete file stays among their files.
+
 ## Good to know
 
-- The form can't be submitted while some selected files are not uploaded.
+- A failed request is retried up to 3 times, after 1, 2 and 4 seconds. A file the
+  API refuses, for example because of its type, is not retried.
+- The form can't be submitted while some selected files are not uploaded or
+  are still uploading.
 - A saved file that no longer exists is removed from the field. The display
   snippet shows it as "File is not available".
 - Files are downloaded through the public link of the storage if it has one,

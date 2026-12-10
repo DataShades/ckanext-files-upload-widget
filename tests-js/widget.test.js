@@ -236,18 +236,19 @@ test("file limit is enforced for batches", async () => {
 test("upload uses the right adapter, is not started twice and updates the value", async () => {
     const w = await setup();
     w.mod._addLocalFiles([w.makeFile("a.txt")]);
-    const [fileAdapter, urlAdapter] = w.adapters;
 
     items(w).find(".file-tile--file-upload").trigger("click");
     items(w).find(".file-tile--file-upload").trigger("click");
     w.root.find(".fuw-upload-all-btn").trigger("click");
-    assert.strictEqual(fileAdapter.uploads.length, 1);
-    assert.strictEqual(urlAdapter.uploads.length, 0);
+    assert.strictEqual(w.adapters.length, 1);
 
-    const file = fileAdapter.uploads[0];
-    fileAdapter.dispatchEvent(new CustomEvent("finish", {
-        detail: { file, result: { id: "real-id", name: "a.txt", size: 10, content_type: "text/plain" } },
-    }));
+    const adapter = w.lastAdapter();
+    assert.strictEqual(adapter.kind, "Standard");
+    assert.strictEqual(adapter.settings.uploadAction, "file_widget_file_create");
+    assert.strictEqual(adapter.uploads.length, 1);
+
+    adapter.emit("finish", { result: { id: "real-id", name: "a.txt", size: 10, content_type: "text/plain" } });
+    await w.settle();
 
     assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-id");
     assert.strictEqual(items(w).attr("fuw-file-uploaded"), "true");
@@ -255,10 +256,21 @@ test("upload uses the right adapter, is not started twice and updates the value"
     assert.strictEqual(items(w).find("progress").length, 0, "the progress is removed");
 });
 
+test("a URL is uploaded with the link action", async () => {
+    const w = await setup();
+    w.mod.urlInput.prop("disabled", false).val("https://example.com/a.csv");
+    w.mod._onUrlImport(new w.window.Event("click"));
+
+    items(w).find(".file-tile--file-upload").trigger("click");
+
+    assert.strictEqual(w.lastAdapter().kind, "Standard");
+    assert.strictEqual(w.lastAdapter().settings.uploadAction, "file_widget_link_create");
+    assert.strictEqual(w.lastAdapter().uploads[0].name, "https://example.com/a.csv");
+});
+
 test("upload progress is a native <progress> that follows the adapter events", async () => {
     const w = await setup();
     w.mod._addLocalFiles([w.makeFile("a.txt"), w.makeFile("b.txt")]);
-    const [fileAdapter] = w.adapters;
 
     items(w).eq(0).find(".file-tile--file-upload").trigger("click");
     const bar = items(w).eq(0).find(".fuw-selected-files--progress progress")[0];
@@ -267,30 +279,31 @@ test("upload progress is a native <progress> that follows the adapter events", a
     assert.strictEqual(bar.getAttribute("aria-label"), "Upload progress of a.txt");
     assert.strictEqual(items(w).eq(1).find("progress").length, 0, "the other item has none");
 
-    const file = fileAdapter.uploads[0];
-    fileAdapter.dispatchEvent(new CustomEvent("progress", { detail: { file, loaded: 5, total: 10 } }));
+    const adapter = w.lastAdapter();
+    adapter.emit("progress", { loaded: 5, total: 10 });
     assert.strictEqual(bar.value, 0.5);
 
     // an unknown total doesn't move it
-    fileAdapter.dispatchEvent(new CustomEvent("progress", { detail: { file, loaded: 7, total: 0 } }));
+    adapter.emit("progress", { loaded: 7, total: 0 });
     assert.strictEqual(bar.value, 0.5);
 
-    fileAdapter.dispatchEvent(new CustomEvent("fail", { detail: { file } }));
+    adapter.emit("fail");
+    await w.settle();
     assert.strictEqual(items(w).find("progress").length, 0, "a failed upload removes it too");
 });
 
 test("failed upload can be retried and tolerates missing reasons", async () => {
     const w = await setup();
     w.mod._addLocalFiles([w.makeFile("a.txt")]);
-    const [fileAdapter] = w.adapters;
 
     items(w).find(".file-tile--file-upload").trigger("click");
-    const file = fileAdapter.uploads[0];
-    fileAdapter.dispatchEvent(new CustomEvent("fail", { detail: { file } }));
+    w.lastAdapter().emit("fail");
+    await w.settle();
 
     assert.strictEqual(items(w).attr("fuw-file-uploading"), "false");
+    assert.ok(!items(w).find(".file-tile--file-upload").hasClass("hidden"), "the upload button is back");
     items(w).find(".file-tile--file-upload").trigger("click");
-    assert.strictEqual(fileAdapter.uploads.length, 2);
+    assert.strictEqual(w.adapters.length, 2);
 });
 
 test("URL import: Enter does not submit the form; duplicates rejected", async () => {
@@ -347,15 +360,10 @@ test("ids still being restored survive an upload that finishes meanwhile", async
         api: (action) => (action === "files_file_show" ? { pending: true } : { result: { results: [] } }),
     });
     w.mod._addLocalFiles([w.makeFile("a.txt")]);
-    const [fileAdapter] = w.adapters;
 
     items(w).find(".file-tile--file-upload").trigger("click");
-    fileAdapter.dispatchEvent(new CustomEvent("finish", {
-        detail: {
-            file: fileAdapter.uploads[0],
-            result: { id: "new", name: "a.txt", size: 1, content_type: "text/plain" },
-        },
-    }));
+    w.lastAdapter().emit("finish", { result: { id: "new", name: "a.txt", size: 1, content_type: "text/plain" } });
+    await w.settle();
 
     assert.strictEqual(w.root.find(".fuw-value-input").val(), "new,old");
 });
@@ -381,11 +389,9 @@ test("the gallery is reloaded after an upload", async () => {
     w.root.find(".fuw-cancel-btn").trigger("click");
 
     w.mod._addLocalFiles([w.makeFile("a.txt")]);
-    const [fileAdapter] = w.adapters;
     items(w).find(".file-tile--file-upload").trigger("click");
-    fileAdapter.dispatchEvent(new CustomEvent("finish", {
-        detail: { file: fileAdapter.uploads[0], result: { id: "n", name: "a.txt", size: 1, content_type: "text/plain" } },
-    }));
+    w.lastAdapter().emit("finish", { result: { id: "n", name: "a.txt", size: 1, content_type: "text/plain" } });
+    await w.settle();
     w.root.find(".fuw-close-selected-btn").trigger("click");
 
     await openGallery(w);
@@ -512,12 +518,9 @@ test("paste respects the file limit", async () => {
 test("upload failure reasons that are lists or objects are readable", async () => {
     const w = await setup();
     w.mod._addLocalFiles([w.makeFile("a.txt")]);
-    const file = w.mod.state.items[0].file;
-    w.adapters[0].dispatchEvent(
-        new CustomEvent("fail", {
-            detail: { file, reasons: { upload: [{ type: ["not allowed"] }], name: ["bad"] } },
-        })
-    );
+    items(w).find(".file-tile--file-upload").trigger("click");
+    w.lastAdapter().emit("fail", { reasons: { upload: [{ type: ["not allowed"] }], name: ["bad"] } });
+    await w.settle();
     const text = w.toasts.map((t) => t.message).join("|");
 
     assert.ok(!text.includes("[object Object]"));
@@ -528,9 +531,9 @@ test("upload failure reasons that are lists or objects are readable", async () =
 test("messages are strings: the module uses ckan.i18n._, not the Jed translate object", async () => {
     const w = await setup();
     w.mod._addLocalFiles([w.makeFile("a.txt")]);
-    w.adapters[0].dispatchEvent(
-        new CustomEvent("fail", { detail: { file: w.mod.state.items[0].file } })
-    );
+    items(w).find(".file-tile--file-upload").trigger("click");
+    w.lastAdapter().emit("fail");
+    await w.settle();
 
     assert.ok(w.toasts.length >= 1);
     w.toasts.forEach((t) => assert.ok(!String(t.message).includes("[object Object]")));
@@ -641,11 +644,9 @@ test("the counter on the Upload button follows the uploaded files", async () => 
     assert.ok(counter().hasClass("hidden"));
 
     w.mod._addLocalFiles([w.makeFile("a.txt")]);
-    const [adapter] = w.adapters;
     items(w).find(".file-tile--file-upload").trigger("click");
-    adapter.dispatchEvent(new CustomEvent("finish", {
-        detail: { file: adapter.uploads[0], result: { id: "x1", name: "a.txt", size: 1, content_type: "text/plain" } },
-    }));
+    w.lastAdapter().emit("finish", { result: { id: "x1", name: "a.txt", size: 1, content_type: "text/plain" } });
+    await w.settle();
 
     assert.ok(!counter().hasClass("hidden"));
     assert.strictEqual(counter().text(), "1");
@@ -680,12 +681,11 @@ test("messages with values work with the formatting of CKAN", async () => {
 
 // ---- single file mode (maxFiles: 1) ----------------------------------
 
-const finish = (w, file, id, name = "x") =>
-    w.adapters[0].dispatchEvent(
-        new CustomEvent("finish", {
-            detail: { file, result: { id, name, size: 5, content_type: "text/plain" } },
-        })
-    );
+/** The latest upload is finished with this ID */
+const finish = async (w, id, name = "x") => {
+    w.lastAdapter().emit("finish", { result: { id, name, size: 5, content_type: "text/plain" } });
+    await w.settle();
+};
 
 test("single file: a selected file is uploaded right away", async () => {
     const w = await setup({ options: { maxFiles: 1 } });
@@ -693,14 +693,15 @@ test("single file: a selected file is uploaded right away", async () => {
 
     w.mod._addLocalFiles([w.makeFile("a.txt")]);
 
-    assert.strictEqual(w.adapters[0].uploads.length, 1);
+    assert.strictEqual(w.adapters.length, 1);
+    assert.strictEqual(w.lastAdapter().uploads.length, 1);
     assert.strictEqual(w.mod.state.items[0].uploading, true);
 });
 
 test("single file: a new file replaces the saved one", async () => {
     const w = await setup({ options: { maxFiles: 1 } });
     w.mod._addLocalFiles([w.makeFile("a.txt")]);
-    finish(w, w.adapters[0].uploads[0], "real-1");
+    await finish(w, "real-1");
     assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-1");
 
     w.mod._addLocalFiles([w.makeFile("b.txt")]);
@@ -708,7 +709,7 @@ test("single file: a new file replaces the saved one", async () => {
     assert.deepStrictEqual(names(w), ["b.txt"]);
     assert.strictEqual(w.root.find(".fuw-value-input").val(), "");
 
-    finish(w, w.adapters[0].uploads[1], "real-2");
+    await finish(w, "real-2");
     assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-2");
     assert.ok(!w.toasts.some((t) => /maximum number/.test(t.message)));
 });
@@ -717,7 +718,7 @@ test("single file: a duplicate doesn't remove the current file", async () => {
     const w = await setup({ options: { maxFiles: 1 } });
     const file = w.makeFile("a.txt");
     w.mod._addLocalFiles([file]);
-    finish(w, w.adapters[0].uploads[0], "real-1");
+    await finish(w, "real-1");
 
     w.mod._registerItem({ id: "real-1", name: "a.txt", size: 5, type: "media", uploaded: true });
 
@@ -728,7 +729,7 @@ test("single file: a duplicate doesn't remove the current file", async () => {
 test("single file: a file from the gallery replaces the current one", async () => {
     const w = await setup({ options: { maxFiles: 1 }, api: galleryApi(media(3)) });
     w.mod._addLocalFiles([w.makeFile("a.txt")]);
-    finish(w, w.adapters[0].uploads[0], "real-1");
+    await finish(w, "real-1");
 
     await openGallery(w);
     const boxes = w.root.find(".files--file-item input");

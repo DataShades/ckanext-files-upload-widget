@@ -34,6 +34,8 @@ export function selectedItem(item: Item, ctx: ViewContext): string {
     const removeTitle = ctx.t("Remove");
     const uploadLabel = ctx.t("Upload %(name)s", { name: item.name });
     const removeLabel = ctx.t("Remove %(name)s", { name: item.name });
+    const cancelTitle = ctx.t("Cancel the upload");
+    const cancelLabel = ctx.t("Cancel the upload of %(name)s", { name: item.name });
     const moveTitle = ctx.t("Drag or use the arrow keys to change the order");
     const moveLabel = ctx.t("Move %(name)s", { name: item.name });
 
@@ -59,11 +61,13 @@ export function selectedItem(item: Item, ctx: ViewContext): string {
         <div class="fuw-selected-files--file-info">
             <div class="fuw-selected-files--file-name" title="${escapeHtml(item.name)}">${escapeHtml(truncateFileName(item.name))}</div>
             <div class="fuw-selected-files--file-size">${formatFileSize(item.size)}</div>
+            <div class="fuw-selected-files--file-status"></div>
         </div>
         <div class="fuw-selected-files--file-control">
             ${
                 !item.uploaded
-                    ? `<button type="button" class="file-tile--file-upload" title="${escapeHtml(uploadTitle)}" aria-label="${escapeHtml(uploadLabel)}"><i class="fa-solid fa-upload" aria-hidden="true"></i></button>`
+                    ? `<button type="button" class="file-tile--file-upload" title="${escapeHtml(uploadTitle)}" aria-label="${escapeHtml(uploadLabel)}"><i class="fa-solid fa-upload" aria-hidden="true"></i></button>
+            <button type="button" class="file-tile--file-cancel hidden" title="${escapeHtml(cancelTitle)}" aria-label="${escapeHtml(cancelLabel)}"><i class="fa-solid fa-ban" aria-hidden="true"></i></button>`
                     : ""
             }
             <button type="button" class="file-tile--file-remove" title="${escapeHtml(removeTitle)}" aria-label="${escapeHtml(removeLabel)}"><i class="fa-solid fa-times" aria-hidden="true"></i></button>
@@ -75,12 +79,13 @@ export function selectedItem(item: Item, ctx: ViewContext): string {
 
 /**
  * Progress of an upload: a native `<progress>`, filled by the upload events.
- * It starts at 0 and is removed when the upload ends.
+ * It has no value(an indeterminate bar) while the upload waits for its turn,
+ * and is removed when the upload ends.
  */
 export function progress(item: Item, ctx: ViewContext): string {
     const label = ctx.t("Upload progress of %(name)s", { name: item.name });
 
-    return `<progress max="1" value="0" aria-label="${escapeHtml(label)}"></progress>`;
+    return `<progress max="1" aria-label="${escapeHtml(label)}"></progress>`;
 }
 
 /**

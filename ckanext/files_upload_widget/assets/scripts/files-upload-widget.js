@@ -11,8 +11,11 @@
 		}
 		/** @returns `result` of the API response. Rejects with an {@link ApiError}. */
 		_get(action, query) {
+			return this._call("GET", action, query);
+		}
+		_call(method, action, query) {
 			return new Promise((resolve, reject) => {
-				this.client.call("GET", action, query, (data) => resolve(data.result), (resp) => {
+				this.client.call(method, action, query, (data) => resolve(data.result), (resp) => {
 					const error = resp?.responseJSON?.error || {};
 					reject({
 						message: error.message || null,
@@ -20,6 +23,10 @@
 					});
 				});
 			});
+		}
+		/** Remove a file, e.g. an incomplete upload that was canceled. */
+		deleteFile(id) {
+			return this._call("POST", "files_file_delete", { id });
 		}
 		showFile(id) {
 			return this._get("files_file_show", `?id=${encodeURIComponent(id)}`);
@@ -304,6 +311,8 @@
 		const removeTitle = ctx.t("Remove");
 		const uploadLabel = ctx.t("Upload %(name)s", { name: item.name });
 		const removeLabel = ctx.t("Remove %(name)s", { name: item.name });
+		const cancelTitle = ctx.t("Cancel the upload");
+		const cancelLabel = ctx.t("Cancel the upload of %(name)s", { name: item.name });
 		const moveTitle = ctx.t("Drag or use the arrow keys to change the order");
 		const moveLabel = ctx.t("Move %(name)s", { name: item.name });
 		return `<li
@@ -324,9 +333,11 @@
         <div class="fuw-selected-files--file-info">
             <div class="fuw-selected-files--file-name" title="${escapeHtml(item.name)}">${escapeHtml(truncateFileName(item.name))}</div>
             <div class="fuw-selected-files--file-size">${formatFileSize(item.size)}</div>
+            <div class="fuw-selected-files--file-status"></div>
         </div>
         <div class="fuw-selected-files--file-control">
-            ${!item.uploaded ? `<button type="button" class="file-tile--file-upload" title="${escapeHtml(uploadTitle)}" aria-label="${escapeHtml(uploadLabel)}"><i class="fa-solid fa-upload" aria-hidden="true"></i></button>` : ""}
+            ${!item.uploaded ? `<button type="button" class="file-tile--file-upload" title="${escapeHtml(uploadTitle)}" aria-label="${escapeHtml(uploadLabel)}"><i class="fa-solid fa-upload" aria-hidden="true"></i></button>
+            <button type="button" class="file-tile--file-cancel hidden" title="${escapeHtml(cancelTitle)}" aria-label="${escapeHtml(cancelLabel)}"><i class="fa-solid fa-ban" aria-hidden="true"></i></button>` : ""}
             <button type="button" class="file-tile--file-remove" title="${escapeHtml(removeTitle)}" aria-label="${escapeHtml(removeLabel)}"><i class="fa-solid fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="fuw-selected-files--progress"></div>
@@ -335,10 +346,11 @@
 	}
 	/**
 	* Progress of an upload: a native `<progress>`, filled by the upload events.
-	* It starts at 0 and is removed when the upload ends.
+	* It has no value(an indeterminate bar) while the upload waits for its turn,
+	* and is removed when the upload ends.
 	*/
 	function progress(item, ctx) {
-		return `<progress max="1" value="0" aria-label="${escapeHtml(ctx.t("Upload progress of %(name)s", { name: item.name }))}"></progress>`;
+		return `<progress max="1" aria-label="${escapeHtml(ctx.t("Upload progress of %(name)s", { name: item.name }))}"></progress>`;
 	}
 	/**
 	* Element of the media gallery
@@ -404,11 +416,11 @@
 				rows: this.options.galleryPageSize
 			}).then((result) => {
 				if (token === this.galleryRequest) this._renderGallery(result, append, query);
-			}, (error$2) => {
+			}, (error$3) => {
 				if (token !== this.galleryRequest) return;
 				this.galleryStale = true;
 				this.mediaMoreBtn.prop("disabled", false);
-				error({ message: error$2.message || _("Cannot load the list of files.") });
+				error({ message: error$3.message || _("Cannot load the list of files.") });
 			});
 		}
 		_renderGallery(result, append, query) {
@@ -841,6 +853,7 @@
 				signature: null,
 				file: null,
 				previewUrl: null,
+				uploadId: null,
 				...item,
 				id: String(item.id)
 			};
@@ -907,7 +920,8 @@
 				uploaded: true,
 				uploading: false,
 				file: null,
-				previewUrl: null
+				previewUrl: null,
+				uploadId: null
 			});
 			return item;
 		}
@@ -1210,8 +1224,8 @@
 						contentType: file.content_type
 					});
 					this._toggleSelectedFilesButton();
-				}, (error$1) => {
-					if (error$1.notFound) {
+				}, (error$2) => {
+					if (error$2.notFound) {
 						this._removeMissingFile(fileId);
 						error({ message: _("File with id %(id)s was not found.", { id: fileId }) });
 					} else error({ message: _("File with id %(id)s cannot be loaded.", { id: fileId }) });
@@ -1233,10 +1247,269 @@
 			this._toggleSelectedFilesButton();
 		}
 	};
+	// ckanext/files_upload_widget/assets/ts/adapters.ts
+	/**
+	* The upload adapters of ckanext-files, made safe for the widget.
+	*
+	* The adapters give no way to stop an upload, and several of their failures
+	* end without any event, so the upload would wait forever:
+	*
+	*  - an answer that is not JSON (an HTML 413 or 502 page of the proxy) throws
+	*    inside of their `load` handler;
+	*  - a failed part of a multipart upload only rejects a promise, which
+	*    `Multipart.resume` doesn't even return;
+	*  - the API calls of `Multipart` throw when the error response is not JSON.
+	*
+	* `harden` subclasses an adapter so that it can be aborted and every upload ends
+	* with `finish`, `fail`(the API refused it, retrying won't help) or
+	* `error`(the request didn't get through, it can be retried). An adapter
+	* instance serves one upload: `Multipart` remembers the files it is busy with
+	* and doesn't forget the failed ones.
+	*/
+	/** Text of an HTTP error, for the people */
+	function httpMessage(request) {
+		if (request.status === 413) return _("The file is too large for the server.");
+		return request.status ? `${request.status} ${request.statusText}`.trim() : _("The server cannot be reached.");
+	}
+	function parseJson(text) {
+		try {
+			return {
+				ok: true,
+				value: JSON.parse(text)
+			};
+		} catch {
+			return { ok: false };
+		}
+	}
+	var hardened = /* @__PURE__ */ new WeakMap();
+	function harden(Base) {
+		const known = hardened.get(Base);
+		if (known) return known;
+		class Hard extends Base {
+			constructor(..._args) {
+				super(..._args);
+				this._file = null;
+				this._aborted = false;
+				this._requests = /* @__PURE__ */ new Set();
+			}
+			upload(file, params) {
+				this._file = file;
+				return super.upload(file, params);
+			}
+			resume(file, id) {
+				this._file = file;
+				return super.resume(file, id);
+			}
+			abort() {
+				this._aborted = true;
+				this._requests.forEach((request) => request.abort());
+				if (this._file && this.pause) this.pause(this._file);
+			}
+			dispatchEvent(event) {
+				return this._aborted ? false : super.dispatchEvent(event);
+			}
+			_error(message) {
+				this._emit("error", { message });
+			}
+			_fail(reasons) {
+				this._emit("fail", { reasons });
+			}
+			_emit(type, detail) {
+				this.dispatchEvent(new CustomEvent(type, { detail: {
+					file: this._file,
+					...detail
+				} }));
+			}
+			/**
+			* Remember the request so it can be aborted, and end the upload if
+			* the answer is not JSON: the adapter would wait for it forever.
+			*/
+			_track(request) {
+				this._requests.add(request);
+				request.addEventListener("loadend", () => this._requests.delete(request));
+				request.addEventListener("load", () => {
+					if (parseJson(request.responseText).ok) return;
+					if (request.status >= 400 && request.status < 500) this._fail({ upload: [httpMessage(request)] });
+					else this._error(httpMessage(request));
+				});
+			}
+			_sendRequest(request, ...rest) {
+				this._track(request);
+				return super._sendRequest(request, ...rest);
+			}
+			/** Report a failed part, `upload` and `resume` don't. */
+			_doUpload(file, info) {
+				return Promise.resolve().then(() => super._doUpload(file, info)).catch((err) => {
+					if (err && typeof err === "object" && !(err instanceof Error)) this._fail(err);
+					else this._error(err instanceof Error ? err.message : String(err ?? ""));
+				});
+			}
+			_initializeUpload(file, params) {
+				const data = new FormData();
+				data.append("name", file.name);
+				data.append("size", String(file.size));
+				data.append("content_type", file.type || "application/octet-stream");
+				data.append("sample", file.slice(0, 2048));
+				Object.entries(params).forEach(([key, value]) => data.append(key, value));
+				return this._call(this.settings.uploadAction, data);
+			}
+			_showUpload(id) {
+				return this._call("files_multipart_refresh", { id });
+			}
+			_completeUpload(info) {
+				return this._call("files_multipart_complete", {
+					...this.settings.completePayload,
+					id: info.id
+				});
+			}
+			/**
+			* Call an API action. Resolves with the result. Rejects with the
+			* validation errors(an object) when the API refused the call, with a
+			* message(a string) when it didn't answer. This is what the adapter
+			* expects: it reports the first as `fail`, the second as `error`.
+			*/
+			_call(action, payload) {
+				return new Promise((resolve, reject) => {
+					const request = new XMLHttpRequest();
+					this._requests.add(request);
+					request.addEventListener("loadend", () => this._requests.delete(request));
+					request.addEventListener("error", () => reject(httpMessage(request)));
+					request.addEventListener("load", () => {
+						const answer = parseJson(request.responseText);
+						if (!answer.ok || !answer.value || typeof answer.value !== "object") reject(httpMessage(request));
+						else if (answer.value.success) resolve(answer.value.result);
+						else reject(answer.value.error || { upload: [httpMessage(request)] });
+					});
+					request.open("POST", this.sandbox.client.url(`/api/action/${action}`));
+					if (this.csrfToken) request.setRequestHeader("X-CSRFToken", this.csrfToken);
+					if (payload instanceof FormData) request.send(payload);
+					else {
+						request.setRequestHeader("Content-Type", "application/json");
+						request.send(JSON.stringify(payload));
+					}
+				});
+			}
+		}
+		const result = Hard;
+		hardened.set(Base, result);
+		return result;
+	}
+	// ckanext/files_upload_widget/assets/ts/queue.ts
+	/** Runs at most `limit` tasks at once, the others wait for their turn in order. */
+	var TaskQueue = class {
+		/** @param limit - 0 means no limit */
+		constructor(limit) {
+			this.waiting = [];
+			this.active = /* @__PURE__ */ new Set();
+			this.limit = limit > 0 ? limit : 1e400;
+		}
+		/** Add a task. It starts right away if there is a free slot. */
+		add(id, run) {
+			this.waiting.push({
+				id,
+				run
+			});
+			this._next();
+		}
+		isWaiting(id) {
+			return this.waiting.some((task) => task.id === id);
+		}
+		/**
+		* Drop a task that hasn't started. A running task is stopped by its own
+		* means, its slot is free when its promise settles.
+		*
+		* @returns whether the task was waiting
+		*/
+		remove(id) {
+			const before = this.waiting.length;
+			this.waiting = this.waiting.filter((task) => task.id !== id);
+			return this.waiting.length !== before;
+		}
+		_next() {
+			while (this.active.size < this.limit && this.waiting.length) {
+				const task = this.waiting.shift();
+				let done;
+				this.active.add(task);
+				try {
+					done = Promise.resolve(task.run());
+				} catch (err) {
+					done = Promise.reject(err);
+				}
+				done.catch(() => {}).finally(() => {
+					this.active.delete(task);
+					this._next();
+				});
+			}
+		}
+	};
+	/** Resolves after `ms`, rejects with an `AbortError` as soon as the signal is aborted. */
+	function wait(ms, signal) {
+		return new Promise((resolve, reject) => {
+			const abort = () => {
+				clearTimeout(timer);
+				reject(new DOMException("The wait is canceled", "AbortError"));
+			};
+			const timer = setTimeout(() => {
+				signal?.removeEventListener("abort", abort);
+				resolve();
+			}, ms);
+			if (signal?.aborted) return abort();
+			signal?.addEventListener("abort", abort, { once: true });
+		});
+	}
+	// ckanext/files_upload_widget/assets/ts/transfer.ts
+	var UploadError = class extends Error {
+		constructor(message, retryable, reasons = {}) {
+			super(message);
+			this.name = "UploadError";
+			this.retryable = retryable;
+			this.reasons = reasons;
+		}
+	};
+	var isAbort = (err) => err instanceof DOMException && err.name === "AbortError";
+	/**
+	* Upload the file with a fresh adapter.
+	*
+	* @returns the created file. Rejects with an {@link UploadError}, or with an
+	*   `AbortError` when the signal is aborted.
+	*/
+	function transfer(adapter, file, opts) {
+		return new Promise((resolve, reject) => {
+			let ended = false;
+			const listeners = {
+				progress: (e) => opts.onProgress?.(e.detail.loaded, e.detail.total),
+				multipartid: (e) => e.detail.id && opts.onUploadId?.(e.detail.id),
+				finish: (e) => end(() => resolve(e.detail.result)),
+				fail: (e) => end(() => reject(new UploadError("rejected", false, e.detail.reasons || {}))),
+				error: (e) => end(() => reject(new UploadError(e.detail.message || "", true)))
+			};
+			const onAbort = () => {
+				adapter.abort();
+				end(() => reject(new DOMException("The upload is canceled", "AbortError")));
+			};
+			function end(settle) {
+				if (ended) return;
+				ended = true;
+				Object.entries(listeners).forEach(([type, fn]) => adapter.removeEventListener(type, fn));
+				opts.signal.removeEventListener("abort", onAbort);
+				settle();
+			}
+			if (opts.signal.aborted) return onAbort();
+			Object.entries(listeners).forEach(([type, fn]) => adapter.addEventListener(type, fn));
+			opts.signal.addEventListener("abort", onAbort);
+			try {
+				const started = opts.resumeId && adapter.resume ? adapter.resume(file, opts.resumeId) : adapter.upload(file, {});
+				Promise.resolve(started).catch((err) => end(() => reject(new UploadError(err instanceof Error ? err.message : String(err ?? ""), true))));
+			} catch (err) {
+				end(() => reject(new UploadError(err instanceof Error ? err.message : String(err), true)));
+			}
+		});
+	}
 	// ckanext/files_upload_widget/assets/ts/part-upload.ts
 	/**
-	* Uploading selected files through the ckanext-files adapters: progress, success
-	* and failure.
+	* Uploading selected files through the ckanext-files adapters: a few at a
+	* time, with progress, retries of the failed requests, cancelling, and
+	* resumable multipart uploads of the big files.
 	*
 	* Methods of the `file-upload-widget` CKAN module, see widget.ts.
 	*/
@@ -1245,10 +1518,18 @@
 			const id = $(e.target).closest(this.const.selectedFileItem).attr(this.const.attrFileId);
 			if (id) this._uploadFile(id);
 		}
+		/** Queue every file that is not uploaded. Only a few of them go at once. */
 		_onUploadAllSelectedFiles() {
 			this.state.unsaved().forEach((item) => this._uploadFile(item.id));
 		}
-		/** Upload an item. Does nothing if it's already uploaded or in progress. */
+		_onCancelUpload(e) {
+			const id = $(e.target).closest(this.const.selectedFileItem).attr(this.const.attrFileId);
+			if (id) this._cancelUpload(id);
+		}
+		/**
+		* Queue an upload of the item. Does nothing if it's already uploaded, or
+		* is being uploaded or waits for its turn.
+		*/
 		_uploadFile(fileId) {
 			const item = this.state.find(fileId);
 			if (!item || item.uploaded || item.uploading) return;
@@ -1262,21 +1543,93 @@
 				title: item.name,
 				message: _("The file is not available anymore. Select it again.")
 			});
+			const controller = new AbortController();
+			const upload = file;
 			this.state.setUploading(item.id, true);
-			const fileItem = this._getFileItemById(item.id);
-			const control = fileItem.find(this.const.selectedFileControl);
-			fileItem.attr(this.const.attrFileUploading, "true");
-			const hadFocus = !!document.activeElement && control.has(document.activeElement).length > 0;
-			hide(control);
-			if (hadFocus) this.closeSelectedFilesBtn.get(0)?.focus();
+			this.uploads[item.id] = controller;
+			this._toggleUploadControls(item.id, true);
 			const bar = $(progress(item, this.viewContext)).get(0);
-			fileItem.find(this.const.fileProgressContainer).append(bar);
+			this._getFileItemById(item.id).find(this.const.fileProgressContainer).append(bar);
 			this.progress[item.id] = bar;
-			(item.type === TYPE.url ? this.urlAdapter : this.fileAdapter).upload(file, {});
+			this._setUploadStatus(item.id, _("Waiting…"));
+			this.uploadQueue.add(item.id, () => this._runUpload(item, upload, controller.signal));
 		}
-		_onUploadProgress(e) {
-			const bar = this.progress[e.detail.file.id];
-			if (bar && e.detail.total) bar.value = e.detail.loaded / e.detail.total;
+		/**
+		* Upload the file, try again after a failed request. Waits longer after
+		* every failure. Validation errors are not retried: the answer won't change.
+		*/
+		async _runUpload(item, file, signal) {
+			const id = item.id;
+			for (let attempt = 0;; attempt++) {
+				this._setUploadStatus(id, "");
+				this._onUploadProgress(id, 0, 1);
+				try {
+					const result = await this._transfer(item, file, signal);
+					if (!signal.aborted) this._onFinishUpload(id, result);
+					return;
+				} catch (err) {
+					if (signal.aborted || isAbort(err)) return;
+					const error = err instanceof UploadError ? err : new UploadError(String(err), true);
+					if (!error.retryable || attempt >= this.options.uploadRetries) {
+						this._onFailUpload(item, error);
+						return;
+					}
+					const delay = this.options.retryDelay * 2 ** attempt;
+					this._setUploadStatus(id, _("Retrying in %(seconds)s s…", { seconds: Math.ceil(delay / 1e3) }));
+					try {
+						await wait(delay, signal);
+					} catch {
+						return;
+					}
+				}
+			}
+		}
+		/** One attempt. A big file goes in parts and continues where the previous attempt stopped. */
+		_transfer(item, file, signal) {
+			const multipart = item.type !== TYPE.url && this._usesMultipart(file);
+			return transfer(this._makeAdapter(item.type === TYPE.url ? "url" : multipart ? "multipart" : "file"), file, {
+				signal,
+				resumeId: multipart ? item.uploadId : null,
+				onProgress: (loaded, total) => this._onUploadProgress(item.id, loaded, total),
+				onUploadId: (uploadId) => {
+					item.uploadId = uploadId;
+				}
+			});
+		}
+		/**
+		* Big files are uploaded in parts, if the storage supports it. The
+		* template tells the threshold, 0 when the storage can't do it.
+		*/
+		_usesMultipart(file) {
+			const threshold = Number(this.options.multipartThreshold) || 0;
+			return threshold > 0 && file.size >= threshold && !!this.sandbox.files.adapters.Multipart;
+		}
+		/** A new adapter for every attempt: an adapter keeps the state of its upload. */
+		_makeAdapter(kind) {
+			const { Standard, Multipart } = this.sandbox.files.adapters;
+			if (kind === "multipart") return new (harden(Multipart))({ uploadAction: this.options.multipartAction });
+			return new (harden(Standard))({ uploadAction: kind === "url" ? this.options.uploadLinkAction : this.options.uploadAction });
+		}
+		/** Stop the upload of the item, or take it out of the queue. The file stays selected. */
+		_cancelUpload(fileId) {
+			const controller = this.uploads[fileId];
+			const item = this.state.find(fileId);
+			if (!controller || !item) return;
+			controller.abort();
+			this.uploadQueue.remove(fileId);
+			this._endUpload(fileId);
+			this._discardIncompleteUpload(item);
+			announce(_("The upload of %(name)s is canceled.", { name: item.name }));
+		}
+		/** The part of a multipart upload that is already on the server is not needed anymore. */
+		_discardIncompleteUpload(item) {
+			const uploadId = item.uploadId;
+			item.uploadId = null;
+			if (uploadId) this.api.deleteFile(uploadId).catch(() => {});
+		}
+		_onUploadProgress(fileId, loaded, total) {
+			const bar = this.progress[fileId];
+			if (bar && total) bar.value = loaded / total;
 		}
 		_removeProgress(fileId) {
 			const bar = this.progress[fileId];
@@ -1285,24 +1638,51 @@
 				delete this.progress[fileId];
 			}
 		}
+		/** Text next to the file size: waiting for its turn, retrying. */
+		_setUploadStatus(fileId, text) {
+			this._getFileItemById(fileId).find(".fuw-selected-files--file-status").text(text);
+		}
 		/**
-		* Triggers when the file upload is finished.
-		*
-		* We have to remove the progress bar and replace the file id with the
-		* real file id. And the gallery must be refreshed on its next opening.
+		* While the file is being uploaded only the cancel button is shown. The
+		* focus moves with the button that was pressed, if it disappears.
 		*/
-		_onFinishUpload(e) {
-			const pseudoId = e.detail.file.id;
-			const result = e.detail.result;
+		_toggleUploadControls(fileId, uploading) {
+			const fileItem = this._getFileItemById(fileId);
+			const control = fileItem.find(this.const.selectedFileControl);
+			const hadFocus = !!document.activeElement && control.has(document.activeElement).length > 0;
+			const upload = control.find(".file-tile--file-upload");
+			const cancel = control.find(".file-tile--file-cancel");
+			const remove = control.find(".file-tile--file-remove");
+			fileItem.attr(this.const.attrFileUploading, String(uploading));
+			toggle(upload, !uploading);
+			toggle(remove, !uploading);
+			toggle(cancel, uploading);
+			if (hadFocus) (uploading ? cancel : upload.length ? upload : remove).get(0)?.focus();
+		}
+		/** The upload is over, successful or not: back to the selected file. */
+		_endUpload(fileId) {
+			delete this.uploads[fileId];
+			this._removeProgress(fileId);
+			this._setUploadStatus(fileId, "");
+			this.state.setUploading(fileId, false);
+			this._toggleUploadControls(fileId, false);
+		}
+		/**
+		* The file is uploaded: the pseudo ID is replaced with the real file id,
+		* and the gallery must be refreshed on its next opening.
+		*/
+		_onFinishUpload(pseudoId, result) {
 			const fileItem = this._getFileItemById(pseudoId);
-			this._removeProgress(pseudoId);
+			this._endUpload(pseudoId);
 			this._revokePreview(this.state.find(pseudoId));
 			const item = this.state.markUploaded(pseudoId, result);
 			if (item) {
-				fileItem.attr(this.const.attrFileId, item.id).attr(this.const.attrFileUploaded, "true").attr(this.const.attrFileUploading, "false").attr(this.const.attrFileSize, item.size);
-				fileItem.find(".file-tile--file-upload").remove();
-				show$1(fileItem.find(this.const.selectedFileControl));
+				const hadFocus = !!document.activeElement && fileItem.has(document.activeElement).length > 0;
+				fileItem.attr(this.const.attrFileId, item.id).attr(this.const.attrFileUploaded, "true").attr(this.const.attrFileSize, item.size);
+				fileItem.find(".file-tile--file-upload, .file-tile--file-cancel").remove();
+				show$1(fileItem.find(".file-tile--file-remove"));
 				fileItem.find(".fuw-selected-files--file-size").text(formatFileSize(item.size));
+				if (hadFocus && !fileItem.has(document.activeElement).length) fileItem.find(".file-tile--file-remove").get(0)?.focus();
 				if (isImageContentType(result.content_type)) fileItem.find(".file-tile--file-icon object").attr("data", this.api.downloadUrl(item.id));
 			}
 			this._updateFileIdsInput();
@@ -1314,24 +1694,25 @@
 			if (this.state.single) this._finishSingle();
 		}
 		/**
-		* Triggers when the file upload fails for some reason.
-		*
-		* We need to remove the progress bar and show some error message.
+		* The upload has failed for good. The file stays selected, the user can
+		* try again. After a refusal of the API, the next attempt starts over.
 		*/
-		_onFailUpload(e) {
-			const fileId = e.detail.file.id;
+		_onFailUpload(item, error$1) {
 			error({
-				title: e.detail.file.name,
-				message: _("An error occurred while uploading the file.")
+				title: item.name,
+				message: error$1.retryable ? _("The upload has failed. Check the connection and try again.") : _("An error occurred while uploading the file.")
 			});
-			Object.entries(e.detail.reasons || {}).forEach(([key, value]) => {
+			Object.entries(error$1.reasons).forEach(([key, value]) => {
 				if (!key.startsWith("__")) error({ message: `${key}: ${formatReason(value)}` });
 			});
-			this._removeProgress(fileId);
-			this.state.setUploading(fileId, false);
-			const fileItem = this._getFileItemById(fileId);
-			fileItem.attr(this.const.attrFileUploading, "false");
-			show$1(fileItem.find(this.const.selectedFileControl));
+			if (!error$1.retryable) this._discardIncompleteUpload(item);
+			this._endUpload(item.id);
+		}
+		/** Stop everything, the widget is gone. */
+		_abortUploads() {
+			Object.values(this.uploads).forEach((controller) => controller.abort());
+			this.uploads = {};
+			this.uploadQueue.waiting = [];
 		}
 	};
 	// ckanext/files_upload_widget/assets/ts/widget.ts
@@ -1390,7 +1771,12 @@
 		galleryPageSize: 30,
 		searchDelay: 300,
 		uploadAction: "file_widget_file_create",
-		uploadLinkAction: "file_widget_link_create"
+		uploadLinkAction: "file_widget_link_create",
+		multipartAction: "file_widget_multipart_start",
+		multipartThreshold: 0,
+		uploadConcurrency: 3,
+		uploadRetries: 3,
+		retryDelay: 1e3
 	};
 	var bound = (method) => method;
 	var bodyDropGuardBound = false;
@@ -1409,6 +1795,8 @@
 				downloadUrl: (id) => this.api.downloadUrl(id)
 			};
 			this.progress = {};
+			this.uploads = {};
+			this.uploadQueue = new TaskQueue(Number(this.options.uploadConcurrency) || 0);
 			this.galleryStale = true;
 			this.galleryQuery = "";
 			this.galleryLoaded = 0;
@@ -1416,8 +1804,6 @@
 			this.searchTimer = void 0;
 			this._returnFocusTo = null;
 			this.reorderDrag = null;
-			this.fileAdapter = new this.sandbox.files.adapters.Standard({ uploadAction: this.options.uploadAction });
-			this.urlAdapter = new this.sandbox.files.adapters.Standard({ uploadAction: this.options.uploadLinkAction });
 			this._findElements();
 			this._bindEvents();
 			this._bindStatus();
@@ -1433,6 +1819,7 @@
 			this._updateUploadedFilesCounter();
 		}
 		teardown() {
+			this._abortUploads();
 			this.state.items.forEach((item) => this._revokePreview(item));
 			this.el.off("paste", bound(this._onPaste));
 			this.el.off("focusin", bound(this._bindStatus));
@@ -1496,14 +1883,10 @@
 			this.closeSelectedFilesBtn.on("click", bound(this._onCloseSelectedFiles));
 			this.fileInput.on("change", bound(this._onFileSelected));
 			this.openSelectedFilesBtn.on("click", bound(this._onOpenSelectedFiles));
-			[this.fileAdapter, this.urlAdapter].forEach((adapter) => {
-				adapter.addEventListener("progress", (e) => this._onUploadProgress(e));
-				adapter.addEventListener("finish", (e) => this._onFinishUpload(e));
-				adapter.addEventListener("fail", (e) => this._onFailUpload(e));
-			});
 			this.el.closest("form").on("submit", bound(this._onFormSubmit));
 			this.selectionWindow.on("click", ".file-tile--file-remove", bound(this._onRemoveSelectedFile));
 			this.selectionWindow.on("click", ".file-tile--file-upload", bound(this._onUploadSelectedFile));
+			this.selectionWindow.on("click", ".file-tile--file-cancel", bound(this._onCancelUpload));
 			this.selectionWindow.on("pointerdown", this.const.reorderHandle, bound(this._onReorderStart));
 			this.selectionWindow.on("keydown", this.const.reorderHandle, bound(this._onReorderKeydown));
 			this.mediaFilesContainer.on("change", "li.files--file-item input", bound(this._onMediaFileCheck));

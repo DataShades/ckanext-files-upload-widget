@@ -169,7 +169,6 @@ for (const [name, ckanToast] of [["ckan.toast", true], ["the fallback", false]])
 
     test(`end to end with ${name}: upload result, duplicate URL and API reasons are safe`, async () => {
         const w = await setup({ ckanToast });
-        const [fileAdapter] = w.adapters;
 
         w.mod.urlInput.prop("disabled", false).val("https://e.org/<b>x</b>");
         w.mod._onUrlImport(new w.window.Event("click"));
@@ -178,15 +177,12 @@ for (const [name, ckanToast] of [["ckan.toast", true], ["the fallback", false]])
 
         w.mod._addLocalFiles([w.makeFile("a.txt")]);
         w.root.find(".file-tile--file-upload").last().trigger("click");
-        fileAdapter.dispatchEvent(new CustomEvent("finish", {
-            detail: { file: fileAdapter.uploads[0], result: { id: "n", name: EVIL, size: 1, content_type: "text/plain" } },
-        }));
+        w.lastAdapter().emit("finish", { result: { id: "n", name: EVIL, size: 1, content_type: "text/plain" } });
+        await settle();
 
         w.mod._addLocalFiles([w.makeFile("b.txt")]);
         w.root.find(".file-tile--file-upload").last().trigger("click");
-        fileAdapter.dispatchEvent(new CustomEvent("fail", {
-            detail: { file: fileAdapter.uploads[1], reasons: { upload: EVIL } },
-        }));
+        w.lastAdapter().emit("fail", { reasons: { upload: EVIL } });
         await settle();
 
         assert.strictEqual(injected(w), 0);

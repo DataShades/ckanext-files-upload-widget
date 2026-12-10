@@ -12,12 +12,26 @@ import ckan.plugins.toolkit as tk
 
 from ckanext.files import shared
 
-__all__ = ["fuw_describe_file", "fuw_file_details", "fuw_form_attrs", "fuw_generate_uuid", "fuw_split_ids"]
+from ckanext.files_upload_widget import config
+
+__all__ = [
+    "fuw_describe_file",
+    "fuw_file_details",
+    "fuw_form_attrs",
+    "fuw_generate_uuid",
+    "fuw_multipart_threshold",
+    "fuw_split_ids",
+]
 
 log = logging.getLogger(__name__)
 
 PREFIX = "data-module-"
-RESERVED_ATTRS = {"data-module", "data-module-instance-id", "data-module-file-download-path"}
+RESERVED_ATTRS = {
+    "data-module",
+    "data-module-instance-id",
+    "data-module-file-download-path",
+    "data-module-multipart-threshold",
+}
 
 
 class InvalidOptionError(ValueError):
@@ -90,12 +104,32 @@ OPTIONS: dict[str, Callable[[Any], str]] = {
     f"{PREFIX}disable-media": _bool,
     f"{PREFIX}upload-action": _name,
     f"{PREFIX}upload-link-action": _name,
+    f"{PREFIX}upload-concurrency": _non_negative_int,
 }
 
 
 def fuw_generate_uuid() -> str:
     """Unique ID used to link the markup of a widget instance with its JS module."""
     return str(uuid.uuid4())
+
+
+def fuw_multipart_threshold() -> int:
+    """Size from which the widget uploads a file in parts, 0 if it must not.
+
+    Multipart uploads need the `MULTIPART` capability of the upload storage. A
+    storage that is not configured gets 0 too: the upload fails anyway, but
+    with an error of the upload, not of the page.
+    """
+    threshold = config.multipart_threshold()
+    if threshold <= 0:
+        return 0
+
+    try:
+        storage = shared.get_storage(config.storage())
+    except shared.exc.UnknownStorageError:
+        return 0
+
+    return threshold if storage.supports(shared.Capability.MULTIPART) else 0
 
 
 def fuw_form_attrs(attrs: Mapping[str, Any] | None) -> dict[str, Any]:

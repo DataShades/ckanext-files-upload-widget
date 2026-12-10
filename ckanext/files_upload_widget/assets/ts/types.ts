@@ -24,6 +24,11 @@ export interface Item {
     file: TrackedFile | null;
     /** Object URL of a local image */
     previewUrl: string | null;
+    /**
+     * ID of the incomplete multipart upload of the file. Kept after a failed
+     * attempt, so the next attempt resumes it instead of starting over.
+     */
+    uploadId: string | null;
 }
 
 /** What is needed to add an item, the rest has defaults */
@@ -45,15 +50,27 @@ export interface UploadEventDetail {
     loaded: number;
     total: number;
     result: FileDetails;
+    /** `fail`: validation errors of the API */
     reasons?: Record<string, unknown>;
+    /** `error`: the request didn't get a usable answer */
+    message?: string;
+    /** `multipartid`: ID of the started multipart upload */
+    id?: string;
 }
 
 export type UploadEvent = CustomEvent<UploadEventDetail>;
 
-/** An upload adapter of ckanext-files (`ckan.sandbox().files.adapters.*`) */
+/**
+ * An upload adapter of ckanext-files (`ckan.sandbox().files.adapters.*`).
+ * `Multipart` can also resume an upload and stop it between the parts.
+ */
 export interface Adapter extends EventTarget {
     upload(file: File, params: object): unknown;
+    resume?(file: File, id: string): unknown;
+    pause?(file: File): void;
 }
+
+export type AdapterClass<A extends Adapter = Adapter> = new (settings: Record<string, unknown>) => A;
 
 export interface ApiClient {
     call(
@@ -68,7 +85,7 @@ export interface ApiClient {
 export interface Sandbox {
     client: ApiClient;
     files: {
-        adapters: Record<string, new (settings: Record<string, unknown>) => Adapter>;
+        adapters: Record<string, AdapterClass | undefined>;
     };
 }
 

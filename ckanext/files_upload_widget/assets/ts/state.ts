@@ -84,6 +84,7 @@ export class Selection {
             signature: null,
             file: null,
             previewUrl: null,
+            uploadId: null,
             ...item,
             id: String(item.id),
         };
@@ -187,6 +188,7 @@ export class Selection {
             uploading: false,
             file: null,
             previewUrl: null,
+            uploadId: null,
         });
 
         return item;

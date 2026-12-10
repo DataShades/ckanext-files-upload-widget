@@ -7,12 +7,16 @@ from typing import Any
 import pytest
 
 import ckan.plugins.toolkit as tk
-from ckan import model
+from ckan import model, types
 
+from ckanext.files import shared
+
+from ckanext.files_upload_widget import config
 from ckanext.files_upload_widget.helpers import (
     fuw_describe_file,
     fuw_form_attrs,
     fuw_generate_uuid,
+    fuw_multipart_threshold,
     fuw_split_ids,
 )
 
@@ -105,7 +109,22 @@ class TestFormAttrs:
         assert "unknown form_attrs 'data-module-zzzzzzzzzz'" in caplog.text
         assert "did you mean" not in caplog.text
 
-    @pytest.mark.parametrize("key", ["data-module", "data-module-instance-id", "data-module-file-download-path"])
+    @pytest.mark.parametrize("value", [0, 3, "5"])
+    def test_upload_concurrency(self, value: Any):
+        """Verify the number of parallel uploads is a non-negative integer."""
+        assert fuw_form_attrs({"data-module-upload-concurrency": value}) == {
+            "data-module-upload-concurrency": str(value),
+        }
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            "data-module",
+            "data-module-instance-id",
+            "data-module-file-download-path",
+            "data-module-multipart-threshold",
+        ],
+    )
     def test_reserved_attrs_are_dropped(self, key: str, caplog: pytest.LogCaptureFixture):
         """Verify the attributes that the template sets itself cannot be overridden by a schema."""
         with caplog.at_level(logging.WARNING):
@@ -128,6 +147,46 @@ class TestFormAttrs:
         fuw_form_attrs(attrs)
 
         assert attrs == {"data-module-disable-url": False}
+
+
+@pytest.mark.usefixtures("with_plugins")
+class TestMultipartThreshold:
+    """Multipart uploads are used only when the upload storage can do them."""
+
+    @pytest.fixture
+    def multipart_storage(self, monkeypatch: pytest.MonkeyPatch):
+        """Make every storage report the `MULTIPART` capability."""
+        monkeypatch.setattr(
+            shared,
+            "get_storage",
+            lambda name: SimpleNamespace(supports=lambda capability: capability == shared.Capability.MULTIPART),
+        )
+
+    @pytest.mark.usefixtures("multipart_storage")
+    def test_storage_with_multipart(self):
+        """Verify the configured threshold is used when the storage supports multipart uploads."""
+        assert fuw_multipart_threshold() == 50 * 1024 * 1024
+
+    @pytest.mark.usefixtures("multipart_storage")
+    def test_threshold_is_configurable(self, ckan_config: types.FixtureCkanConfig, monkeypatch: pytest.MonkeyPatch):
+        """Verify the threshold follows the config, and 0 turns multipart uploads off."""
+        monkeypatch.setitem(ckan_config, config.CONFIG_MULTIPART_THRESHOLD, 1024)
+        assert fuw_multipart_threshold() == 1024
+
+        monkeypatch.setitem(ckan_config, config.CONFIG_MULTIPART_THRESHOLD, 0)
+        assert fuw_multipart_threshold() == 0
+
+    def test_storage_without_multipart(self):
+        """Verify the test storage(Redis) gets 0: it cannot take a file in parts."""
+        assert fuw_multipart_threshold() == 0
+
+    def test_storage_that_is_not_configured(
+        self, ckan_config: types.FixtureCkanConfig, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Verify a missing storage doesn't break the form."""
+        monkeypatch.setitem(ckan_config, config.CONFIG_STORAGE, "gone")
+
+        assert fuw_multipart_threshold() == 0
 
 
 class TestSplitIds:

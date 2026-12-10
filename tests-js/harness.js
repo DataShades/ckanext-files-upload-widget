@@ -66,14 +66,30 @@ export function stubCkanToast(window) {
     return { toast, toasts };
 }
 
+/** An adapter of ckanext-files that does nothing: the tests dispatch its events. */
 class FakeAdapter extends EventTarget {
     constructor(settings) {
         super();
         this.settings = settings;
         this.uploads = [];
+        this.resumes = [];
+        this.paused = [];
     }
     upload(file) {
         this.uploads.push(file);
+    }
+    /** a result of an attempt: the widget reacts on the next tick */
+    emit(type, detail = {}) {
+        this.dispatchEvent(new CustomEvent(type, { detail: { file: this.uploads[0] || this.resumes[0]?.file, ...detail } }));
+    }
+}
+
+class FakeMultipart extends FakeAdapter {
+    resume(file, id) {
+        this.resumes.push({ file, id });
+    }
+    pause(file) {
+        this.paused.push(file);
     }
 }
 
@@ -85,7 +101,14 @@ class FakeAdapter extends EventTarget {
  * @param {Function} opts.api - (action, query) => {result}|{error}|{pending}, or a promise of it, for GET calls
  * @param {Boolean} opts.ckanToast - CKAN >= 2.12 has `ckan.toast`, 2.11 doesn't
  */
-export async function setup({ options = {}, accept = "*", value = "", api, ckanToast: hasCkanToast = true } = {}) {
+export async function setup({
+    options = {},
+    accept = "*",
+    value = "",
+    api,
+    ckanToast: hasCkanToast = true,
+    multipart = true,
+} = {}) {
     const dom = new JSDOM(`<!doctype html><body><form id="f"><button type="submit" id="submit"></button></form></body>`, {
         runScripts: "outside-only",
         pretendToBeVisual: true,
@@ -115,6 +138,7 @@ export async function setup({ options = {}, accept = "*", value = "", api, ckanT
 
     window.eval(inject("bundle"));
 
+    // every upload attempt creates its own adapter
     const adapters = [];
     const calls = [];
     const sandbox = {
@@ -123,14 +147,24 @@ export async function setup({ options = {}, accept = "*", value = "", api, ckanT
                 Standard: class extends FakeAdapter {
                     constructor(s) {
                         super(s);
+                        this.kind = "Standard";
                         adapters.push(this);
                     }
                 },
+                Multipart: multipart
+                    ? class extends FakeMultipart {
+                          constructor(s) {
+                              super(s);
+                              this.kind = "Multipart";
+                              adapters.push(this);
+                          }
+                      }
+                    : undefined,
             },
         },
         client: {
             call: (method, action, query, ok, fail) => {
-                calls.push({ action, query });
+                calls.push({ method, action, query });
                 const resp = api ? api(action, query) : { result: { results: [] } };
                 if (resp.pending) {
                     return; // the request never completes
@@ -171,5 +205,8 @@ export async function setup({ options = {}, accept = "*", value = "", api, ckanT
     const makeFile = (name, type = "text/plain", size = 10) =>
         new window.File([new Array(size + 1).join("x")], name, { type });
 
-    return { window, $, mod, toasts, calls, adapters, makeFile, settle, addWidget, root: mod.el };
+    /** The adapter of the latest upload attempt */
+    const lastAdapter = () => adapters.at(-1);
+
+    return { window, $, mod, toasts, calls, adapters, lastAdapter, makeFile, settle, addWidget, root: mod.el };
 }

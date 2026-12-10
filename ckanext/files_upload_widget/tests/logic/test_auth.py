@@ -10,7 +10,7 @@ from ckan.tests.helpers import call_auth
 
 from ckanext.files import shared
 
-WIDGET_ACTIONS = ["file_widget_file_create", "file_widget_link_create"]
+WIDGET_ACTIONS = ["file_widget_file_create", "file_widget_multipart_start", "file_widget_link_create"]
 
 
 @pytest.mark.usefixtures("with_plugins", "clean_db")

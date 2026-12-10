@@ -303,11 +303,18 @@
                         word-break: break-all;
                     }
 
-                    .fuw-selected-files--file-size {
+                    .fuw-selected-files--file-size,
+                    .fuw-selected-files--file-status {
                         font-size: 0.8em;
                         color: var(--bs-secondary-color, #757575);
                         font-weight: 400;
                         line-height: 1;
+                    }
+
+                    // waiting for its turn, retrying
+                    .fuw-selected-files--file-status:not(:empty) {
+                        margin-top: 0.25rem;
+                        font-style: italic;
                     }
                 }
 
@@ -318,6 +325,7 @@
                     margin-inline-start: auto;
 
                     .file-tile--file-remove,
+                    .file-tile--file-cancel,
                     .file-tile--file-upload {
                         cursor: pointer;
                         background: var(--bs-tertiary-bg, #f1f3f5);
@@ -334,7 +342,8 @@
                             color: #fff;
                         }
 
-                        &.file-tile--file-remove:hover {
+                        &.file-tile--file-remove:hover,
+                        &.file-tile--file-cancel:hover {
                             background: var(--bs-danger, #dc3545);
                             border-color: var(--bs-danger, #dc3545);
                         }
