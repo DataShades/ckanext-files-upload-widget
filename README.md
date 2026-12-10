@@ -17,6 +17,16 @@ Users can:
   parts, so an interrupted upload continues where it stopped;
 - change the order of the files, by dragging or with the keyboard.
 
+| Upload from the device, a URL or the gallery | Several files at once, with progress |
+| :---: | :---: |
+| ![The upload window](docs/screenshots/upload.png) | ![Files being uploaded](docs/screenshots/progress.png) |
+| **Pick files uploaded before** | **Put them in order** |
+| ![The media gallery with search](docs/screenshots/gallery.png) | ![The selected files](docs/screenshots/selected.png) |
+
+The files on the dataset page:
+
+![Files on the dataset page](docs/screenshots/dataset.png)
+
 > This widget used to be shipped inside ckanext-files. See [Migration](#migration).
 
 ## Requirements

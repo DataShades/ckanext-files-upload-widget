@@ -124,6 +124,10 @@ ignore = [
     "ANN",  # fixtures and tests do not need annotations
     "PLR2004",  # magic values in assertions
 ]
+"demo/*" = [
+    "S311",  # sample data, not secrets
+    "S101",  # a failed assert stops the recording, as it should
+]
 
 [tool.ruff.lint.flake8-import-conventions.aliases]
 "ckan.plugins" = "p"
@@ -172,3 +176,6 @@ reportMissingParameterType = true
 reportUnknownParameterType = true
 reportPrivateUsage = true
 useLibraryCodeForTypes = true
+
+[tool.ckan-demo]
+output = "demo/output"
