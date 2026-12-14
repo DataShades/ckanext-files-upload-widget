@@ -278,6 +278,10 @@ export class UploadPart {
             }
         }
 
+        if (item && this.state.single) {
+            this._keepOnlyItem(item.id);
+        }
+
         this._updateFileIdsInput();
         this.galleryStale = true;
 

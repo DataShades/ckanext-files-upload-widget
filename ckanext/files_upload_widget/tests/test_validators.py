@@ -5,7 +5,10 @@ from typing import Any
 import pytest
 
 import ckan.plugins.toolkit as tk
+from ckan import model
 from ckan.tests import factories, helpers
+
+from ckanext.files import shared
 
 from ckanext.files_upload_widget.logic.validators import fuw_max_size
 
@@ -41,6 +44,18 @@ class TestMaxSize:
     def test_nothing_to_check(self, value: Any):
         """Verify an empty value and unknown IDs are left alone."""
         assert validate(value) == value
+
+    @pytest.mark.parametrize("limit", [100, 0])
+    def test_incomplete_upload_is_rejected(self, limit: Any, file_factory: Any):
+        """Verify a multipart upload that was never completed is refused, with or without a limit."""
+        file = file_factory(upload=b"x", name="half.bin")
+        obj = model.Session.get(shared.File, file["id"])
+        assert obj
+        obj.storage_data = {"multipart": True, "uploaded": 0, "parts": {}}
+        model.Session.commit()
+
+        with pytest.raises(tk.Invalid, match=r"half\.bin is not uploaded completely"):
+            validate(file["id"], limit)
 
     def test_dataset_cannot_be_saved(self, file_factory: Any):
         """Verify the validator is registered and works through the demo schema."""

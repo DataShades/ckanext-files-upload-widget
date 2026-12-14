@@ -177,7 +177,11 @@ export class SelectionPart {
      * @returns whether the item was added
      */
     _registerItem(this: Widget, item: NewItem): boolean {
-        this._replaceCurrentFile(item);
+        // Single file: the saved file stays until the new one is uploaded
+        // (see _onFinishUpload), only the earlier failed attempts go away.
+        if (this.state.single && !this.state.isDuplicate(item)) {
+            this._discardUnsavedItems();
+        }
 
         const stored = this._addFileItem(item);
 
@@ -202,20 +206,42 @@ export class SelectionPart {
     }
 
     /**
-     * Single file mode: the new item takes the place of the current one.
-     * Nothing is touched if the item is a duplicate and will be rejected.
+     * Single file mode: a file that is already saved (from the gallery) takes
+     * the place of the current one. Nothing is touched if the item is a
+     * duplicate and will be rejected.
      */
     _replaceCurrentFile(this: Widget, item: NewItem): void {
         if (!this.state.single || this.state.isDuplicate(item)) {
             return;
         }
 
-        this.state.clear().forEach((removed) => {
-            this._revokePreview(removed);
-            this._getFileItemById(removed.id).remove();
-        });
+        this.state.clear().forEach((removed) => this._forgetItem(removed));
 
         this._updateFileIdsInput();
+    }
+
+    /**
+     * Single file mode: the file is uploaded, it replaces everything else.
+     * Until then the saved file stayed in the field value.
+     */
+    _keepOnlyItem(this: Widget, id: string): void {
+        this.state.keepOnly(id).forEach((removed) => this._forgetItem(removed));
+        this._toggleSelectedFilesButton();
+    }
+
+    /** Remove the selected files that are not saved and not being uploaded. */
+    _discardUnsavedItems(this: Widget): void {
+        this.state.discardUnsaved().forEach((item) => this._forgetItem(item));
+    }
+
+    /**
+     * An item is removed from the selection: drop its element and free what
+     * it holds, the local preview and an incomplete multipart upload.
+     */
+    _forgetItem(this: Widget, item: Item): void {
+        this._revokePreview(item);
+        this._discardIncompleteUpload(item);
+        this._getFileItemById(item.id).remove();
     }
 
     /**
@@ -272,6 +298,7 @@ export class SelectionPart {
         }
 
         this._revokePreview(removed);
+        this._discardIncompleteUpload(removed);
         fileEl.remove();
 
         this._toggleFileSelectionWindow(this.state.count() > 0);
@@ -292,10 +319,7 @@ export class SelectionPart {
     }
 
     _onDiscardSelectedFiles(this: Widget): void {
-        this.state.discardUnsaved().forEach((item) => {
-            this._revokePreview(item);
-            this._getFileItemById(item.id).remove();
-        });
+        this._discardUnsavedItems();
 
         if (this.state.count() === 0) {
             this._onCloseSelectedFiles();

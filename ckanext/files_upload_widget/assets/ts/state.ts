@@ -209,6 +209,21 @@ export class Selection {
         return removed;
     }
 
+    /**
+     * Remove everything but the item, including the IDs that are still
+     * being restored. Items that are being uploaded stay.
+     *
+     * @returns removed items
+     */
+    keepOnly(id: string): Item[] {
+        const removed = this.items.filter((item) => item.id !== String(id) && !item.uploading);
+
+        this.items = this.items.filter((item) => !removed.includes(item));
+        this.restoring.clear();
+
+        return removed;
+    }
+
     /** Items that are not saved into the field value */
     unsaved(): Item[] {
         return this.items.filter((item) => !item.uploaded);

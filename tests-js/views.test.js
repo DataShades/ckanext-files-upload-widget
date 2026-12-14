@@ -61,5 +61,14 @@ test("utils: sizes, names, icons survive missing data", () => {
     assert.strictEqual(utils.iconForContentType("application/vnd.openxmlformats-officedocument.wordprocessingml.document"), "fa fa-file-word");
     assert.strictEqual(utils.isImageContentType(undefined), false);
     assert.strictEqual(utils.fmt("a %(n)s b %(n)s", { n: 3 }), "a 3 b 3");
+    // a value is not expanded again: file names are chosen by users
+    assert.strictEqual(
+        utils.fmt("%(name)s, %(position)s of %(total)s", { name: "%(total)s.txt", position: 1, total: 2 }),
+        "%(total)s.txt, 1 of 2",
+    );
+    assert.strictEqual(utils.fmt("%(missing)s", {}), "%(missing)s");
+    assert.strictEqual(utils.isIncompleteUpload({ storage_data: { multipart: true } }), true);
+    assert.strictEqual(utils.isIncompleteUpload({ storage_data: {} }), false);
+    assert.strictEqual(utils.isIncompleteUpload({}), false);
     assert.match(utils.generateUUID4(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });

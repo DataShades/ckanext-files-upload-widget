@@ -319,3 +319,32 @@ test("harden: the multipart API calls reject with the API errors or a message, a
     adapter.abort();
     assert.ok(FakeRequest.sent[4].aborted);
 });
+
+test("harden: a multipart upload that is canceled while it starts is removed once the server answers", async () => {
+    vi.stubGlobal("XMLHttpRequest", FakeRequest);
+    const adapter = new (harden(Base))({ uploadAction: "file_widget_multipart_start" });
+
+    const started = adapter._initializeUpload(new File(["abc"], "a.txt", { type: "text/plain" }), {});
+    adapter.abort();
+
+    // the server creates the upload anyway: only its answer tells the ID
+    const start = FakeRequest.sent[0];
+    assert.ok(!start.aborted, "the start request is not aborted");
+    start.answer(200, '{"success": true, "result": {"id": "mp"}}');
+    await started;
+
+    const removal = FakeRequest.sent[1];
+    assert.strictEqual(removal.url, "http://ckan/api/action/files_file_delete");
+    assert.deepStrictEqual(JSON.parse(removal.body), { id: "mp" });
+});
+
+test("harden: a multipart upload that is not canceled is kept", async () => {
+    vi.stubGlobal("XMLHttpRequest", FakeRequest);
+    const adapter = new (harden(Base))({ uploadAction: "file_widget_multipart_start" });
+
+    const started = adapter._initializeUpload(new File(["abc"], "a.txt", { type: "text/plain" }), {});
+    FakeRequest.sent[0].answer(200, '{"success": true, "result": {"id": "mp"}}');
+    await started;
+
+    assert.strictEqual(FakeRequest.sent.length, 1);
+});

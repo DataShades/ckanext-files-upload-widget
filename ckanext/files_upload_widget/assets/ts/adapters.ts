@@ -156,7 +156,18 @@ export function harden(Base: AdapterClass): AdapterClass<HardAdapter> {
             data.append("sample", file.slice(0, 2048));
             Object.entries(params).forEach(([key, value]) => data.append(key, value));
 
-            return this._call(this.settings.uploadAction, data);
+            // Not aborted with the rest: the server may create the upload anyway,
+            // and only the answer tells its ID. If the upload was canceled in the
+            // meantime, nobody will ever use it: remove it.
+            return this._call(this.settings.uploadAction, data, { detached: true }).then((info) => {
+                const id = (info as { id?: string } | null)?.id;
+
+                if (this._aborted && id) {
+                    this._call("files_file_delete", { id }).catch(() => {});
+                }
+
+                return info;
+            });
         }
 
         _showUpload(id: string): Promise<unknown> {
@@ -172,13 +183,17 @@ export function harden(Base: AdapterClass): AdapterClass<HardAdapter> {
          * validation errors(an object) when the API refused the call, with a
          * message(a string) when it didn't answer. This is what the adapter
          * expects: it reports the first as `fail`, the second as `error`.
+         *
+         * @param opts.detached - `abort` doesn't stop the request
          */
-        _call(action: string, payload: FormData | object): Promise<unknown> {
+        _call(action: string, payload: FormData | object, { detached = false } = {}): Promise<unknown> {
             return new Promise((resolve, reject) => {
                 const request = new XMLHttpRequest();
 
-                this._requests.add(request);
-                request.addEventListener("loadend", () => this._requests.delete(request));
+                if (!detached) {
+                    this._requests.add(request);
+                    request.addEventListener("loadend", () => this._requests.delete(request));
+                }
                 request.addEventListener("error", () => reject(httpMessage(request)));
                 request.addEventListener("load", () => {
                     const answer = parseJson(request.responseText);

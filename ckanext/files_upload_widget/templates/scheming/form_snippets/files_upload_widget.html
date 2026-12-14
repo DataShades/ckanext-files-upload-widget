@@ -10,8 +10,15 @@
 {% set max_size = attrs.get('data-module-max-size')|int(0) %}
 {# `errors` is the dict of all the validation errors of the form #}
 {% set error = errors[field.field_name] if errors else [] %}
-{# CKAN >= 2.12: core file.download; older: ckanext-files dispatch_download #}
-{% set file_download_path = '/file/download' if h.check_ckan_version(min_version='2.12') else '/files/download' %}
+{# CKAN >= 2.12: core file.download; older: ckanext-files dispatch_download.
+   Built by url_for, so it carries ckan.root_path; the JS appends the ID. #}
+{% set placeholder = '__fuw_file_id__' %}
+{% if h.check_ckan_version(min_version='2.12') %}
+    {% set file_download_url = h.url_for('file.download', id=placeholder) %}
+{% else %}
+    {% set file_download_url = h.url_for('files.dispatch_download', file_id=placeholder) %}
+{% endif %}
+{% set file_download_path = file_download_url.replace('/' ~ placeholder, '') %}
 
 <div
     class="form-group control-medium file-upload-widget{{ ' error' if error }}"

@@ -706,12 +706,31 @@ test("single file: a new file replaces the saved one", async () => {
 
     w.mod._addLocalFiles([w.makeFile("b.txt")]);
 
-    assert.deepStrictEqual(names(w), ["b.txt"]);
-    assert.strictEqual(w.root.find(".fuw-value-input").val(), "");
+    // the saved file stays until the new one is uploaded
+    assert.deepStrictEqual(names(w), ["a.txt", "b.txt"]);
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-1");
 
     await finish(w, "real-2");
+    assert.deepStrictEqual(names(w), ["b.txt"]);
     assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-2");
     assert.ok(!w.toasts.some((t) => /maximum number/.test(t.message)));
+});
+
+test("single file: a failed upload doesn't remove the saved file", async () => {
+    const w = await setup({ options: { maxFiles: 1 } });
+    w.mod._addLocalFiles([w.makeFile("a.txt")]);
+    await finish(w, "real-1");
+
+    w.mod._addLocalFiles([w.makeFile("b.txt")]);
+    w.lastAdapter().emit("fail", { reasons: { upload: ["bad"] } });
+    await w.settle();
+
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-1");
+
+    // the next file replaces the failed attempt, not the saved file
+    w.mod._addLocalFiles([w.makeFile("c.txt")]);
+    assert.deepStrictEqual(names(w), ["a.txt", "c.txt"]);
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "real-1");
 });
 
 test("single file: a duplicate doesn't remove the current file", async () => {
@@ -755,9 +774,11 @@ test("single file: the saved value is replaced by a new file", async () => {
     assert.deepStrictEqual(names(w), ["old.txt"]);
 
     w.mod._addLocalFiles([w.makeFile("new.txt")]);
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "old");
 
+    await finish(w, "real");
     assert.deepStrictEqual(names(w), ["new.txt"]);
-    assert.strictEqual(w.root.find(".fuw-value-input").val(), "");
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "real");
 });
 
 test("single file: the value that is still loading doesn't come back", async () => {
@@ -770,8 +791,47 @@ test("single file: the value that is still loading doesn't come back", async () 
     w.mod.state.startRestore(["late"]);
     w.mod._addLocalFiles([w.makeFile("new.txt")]);
 
+    // still the value of the field while the new file is being uploaded
+    assert.ok(w.mod.state.restoring.has("late"));
+
+    await finish(w, "real");
     assert.ok(!w.mod.state.restoring.has("late"));
     assert.deepStrictEqual(names(w), ["new.txt"]);
+    assert.strictEqual(w.root.find(".fuw-value-input").val(), "real");
+});
+
+test("teardown of a widget that didn't initialize doesn't throw", async () => {
+    const w = await setup();
+    const broken = Object.create(Object.getPrototypeOf(w.mod));
+
+    assert.doesNotThrow(() => broken.teardown());
+});
+
+test("incomplete multipart uploads are not offered in the gallery", async () => {
+    const files = media(3);
+    files[1].storage_data = { multipart: true, uploaded: 0 };
+    const w = await setup({ api: galleryApi(files) });
+    await openGallery(w);
+
+    const ids = Array.from(w.root.find("li.files--file-item"), (el) => el.getAttribute("fuw-file-id"));
+    assert.deepStrictEqual(ids, ["id-0", "id-2"]);
+});
+
+test("a gallery page of only incomplete uploads is empty, but the next page can be loaded", async () => {
+    const files = media(3).map((f, i) => (i < 2 ? { ...f, storage_data: { multipart: true } } : f));
+    const w = await setup({ options: { galleryPageSize: 2 }, api: galleryApi(files) });
+    await openGallery(w);
+
+    assert.ok(!w.root.find(".fuw-media-input--empty").hasClass("hidden"));
+    assert.ok(!w.root.find(".fuw-media-input--more").hasClass("hidden"));
+
+    w.root.find(".fuw-media-input--more").trigger("click");
+    await w.settle();
+
+    // the offset counts the hidden files too
+    assert.strictEqual(new URLSearchParams(scans(w).pop().query).get("start"), "2");
+    assert.strictEqual(w.root.find("li.files--file-item").length, 1);
+    assert.ok(w.root.find(".fuw-media-input--empty").hasClass("hidden"));
 });
 
 // ---- reordering ------------------------------------------------------

@@ -34,9 +34,19 @@ export function escapeRegExp(value: string): string {
     return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Substitute %(name)s placeholders of an (already translated) string. */
+/**
+ * Substitute %(name)s placeholders of an (already translated) string. One
+ * pass: a value that contains a placeholder (a file name) is not expanded.
+ */
 export function fmt(text: string, params: Record<string, unknown> = {}): string {
-    return Object.entries(params).reduce((acc, [key, value]) => acc.split(`%(${key})s`).join(String(value)), text);
+    return text.replace(/%\((\w+)\)s/g, (match, key: string) =>
+        Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match,
+    );
+}
+
+/** An upload of a big file that was started but never completed: not a usable file. */
+export function isIncompleteUpload(file: { storage_data?: Record<string, unknown> | null }): boolean {
+    return !!file.storage_data?.multipart;
 }
 
 /** Format file size in human readable format */

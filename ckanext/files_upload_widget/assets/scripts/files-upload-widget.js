@@ -94,9 +94,16 @@
 	function escapeRegExp(value) {
 		return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	}
-	/** Substitute %(name)s placeholders of an (already translated) string. */
+	/**
+	* Substitute %(name)s placeholders of an (already translated) string. One
+	* pass: a value that contains a placeholder (a file name) is not expanded.
+	*/
 	function fmt(text, params = {}) {
-		return Object.entries(params).reduce((acc, [key, value]) => acc.split(`%(${key})s`).join(String(value)), text);
+		return text.replace(/%\((\w+)\)s/g, (match, key) => Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match);
+	}
+	/** An upload of a big file that was started but never completed: not a usable file. */
+	function isIncompleteUpload(file) {
+		return !!file.storage_data?.multipart;
 	}
 	/** Format file size in human readable format */
 	function formatFileSize(bytes) {
@@ -430,13 +437,13 @@
 				this.galleryLoaded = 0;
 				this._updateMediaSelection();
 			}
-			files.forEach((file) => {
+			files.filter((file) => !isIncompleteUpload(file)).forEach((file) => {
 				const item = $(mediaItem(file, this.options.instanceId, this.viewContext));
 				if (query) item.find("label span.file-name").html(highlightedName(file.name, query));
 				this.mediaFilesContainer.append(item);
 			});
 			this.galleryLoaded += files.length;
-			const isEmpty = this.galleryLoaded === 0;
+			const isEmpty = this.mediaFilesContainer.children().length === 0;
 			toggle(this.mediaFilesContainer, !isEmpty);
 			toggle(this.mediaFilesEmptyContainer, isEmpty);
 			this.mediaMoreBtn.prop("disabled", false);
@@ -937,6 +944,18 @@
 			this.restoring.clear();
 			return removed;
 		}
+		/**
+		* Remove everything but the item, including the IDs that are still
+		* being restored. Items that are being uploaded stay.
+		*
+		* @returns removed items
+		*/
+		keepOnly(id) {
+			const removed = this.items.filter((item) => item.id !== String(id) && !item.uploading);
+			this.items = this.items.filter((item) => !removed.includes(item));
+			this.restoring.clear();
+			return removed;
+		}
 		/** Items that are not saved into the field value */
 		unsaved() {
 			return this.items.filter((item) => !item.uploaded);
@@ -1104,7 +1123,7 @@
 		* @returns whether the item was added
 		*/
 		_registerItem(item) {
-			this._replaceCurrentFile(item);
+			if (this.state.single && !this.state.isDuplicate(item)) this._discardUnsavedItems();
 			const stored = this._addFileItem(item);
 			if (!stored) {
 				this._revokePreview(item);
@@ -1118,16 +1137,35 @@
 			return true;
 		}
 		/**
-		* Single file mode: the new item takes the place of the current one.
-		* Nothing is touched if the item is a duplicate and will be rejected.
+		* Single file mode: a file that is already saved (from the gallery) takes
+		* the place of the current one. Nothing is touched if the item is a
+		* duplicate and will be rejected.
 		*/
 		_replaceCurrentFile(item) {
 			if (!this.state.single || this.state.isDuplicate(item)) return;
-			this.state.clear().forEach((removed) => {
-				this._revokePreview(removed);
-				this._getFileItemById(removed.id).remove();
-			});
+			this.state.clear().forEach((removed) => this._forgetItem(removed));
 			this._updateFileIdsInput();
+		}
+		/**
+		* Single file mode: the file is uploaded, it replaces everything else.
+		* Until then the saved file stayed in the field value.
+		*/
+		_keepOnlyItem(id) {
+			this.state.keepOnly(id).forEach((removed) => this._forgetItem(removed));
+			this._toggleSelectedFilesButton();
+		}
+		/** Remove the selected files that are not saved and not being uploaded. */
+		_discardUnsavedItems() {
+			this.state.discardUnsaved().forEach((item) => this._forgetItem(item));
+		}
+		/**
+		* An item is removed from the selection: drop its element and free what
+		* it holds, the local preview and an incomplete multipart upload.
+		*/
+		_forgetItem(item) {
+			this._revokePreview(item);
+			this._discardIncompleteUpload(item);
+			this._getFileItemById(item.id).remove();
 		}
 		/**
 		* Add an item to the state and to the list of selected files
@@ -1164,6 +1202,7 @@
 			const removed = this.state.remove(fileEl.attr(this.const.attrFileId));
 			if (!removed) return;
 			this._revokePreview(removed);
+			this._discardIncompleteUpload(removed);
 			fileEl.remove();
 			this._toggleFileSelectionWindow(this.state.count() > 0);
 			this._toggleSelectedFilesButton();
@@ -1172,10 +1211,7 @@
 			if (removed.uploaded) this._updateFileIdsInput();
 		}
 		_onDiscardSelectedFiles() {
-			this.state.discardUnsaved().forEach((item) => {
-				this._revokePreview(item);
-				this._getFileItemById(item.id).remove();
-			});
+			this._discardUnsavedItems();
 			if (this.state.count() === 0) this._onCloseSelectedFiles();
 			this._toggleSelectedFilesButton();
 		}
@@ -1351,7 +1387,11 @@
 				data.append("content_type", file.type || "application/octet-stream");
 				data.append("sample", file.slice(0, 2048));
 				Object.entries(params).forEach(([key, value]) => data.append(key, value));
-				return this._call(this.settings.uploadAction, data);
+				return this._call(this.settings.uploadAction, data, { detached: true }).then((info) => {
+					const id = info?.id;
+					if (this._aborted && id) this._call("files_file_delete", { id }).catch(() => {});
+					return info;
+				});
 			}
 			_showUpload(id) {
 				return this._call("files_multipart_refresh", { id });
@@ -1367,12 +1407,16 @@
 			* validation errors(an object) when the API refused the call, with a
 			* message(a string) when it didn't answer. This is what the adapter
 			* expects: it reports the first as `fail`, the second as `error`.
+			*
+			* @param opts.detached - `abort` doesn't stop the request
 			*/
-			_call(action, payload) {
+			_call(action, payload, { detached = false } = {}) {
 				return new Promise((resolve, reject) => {
 					const request = new XMLHttpRequest();
-					this._requests.add(request);
-					request.addEventListener("loadend", () => this._requests.delete(request));
+					if (!detached) {
+						this._requests.add(request);
+						request.addEventListener("loadend", () => this._requests.delete(request));
+					}
 					request.addEventListener("error", () => reject(httpMessage(request)));
 					request.addEventListener("load", () => {
 						const answer = parseJson(request.responseText);
@@ -1685,6 +1729,7 @@
 				if (hadFocus && !fileItem.has(document.activeElement).length) fileItem.find(".file-tile--file-remove").get(0)?.focus();
 				if (isImageContentType(result.content_type)) fileItem.find(".file-tile--file-icon object").attr("data", this.api.downloadUrl(item.id));
 			}
+			if (item && this.state.single) this._keepOnlyItem(item.id);
 			this._updateFileIdsInput();
 			this.galleryStale = true;
 			success({
@@ -1819,8 +1864,12 @@
 			this._updateUploadedFilesCounter();
 		}
 		teardown() {
+			if (!this.state) return;
 			this._abortUploads();
-			this.state.items.forEach((item) => this._revokePreview(item));
+			this.state.items.forEach((item) => {
+				this._revokePreview(item);
+				this._discardIncompleteUpload(item);
+			});
 			this.el.off("paste", bound(this._onPaste));
 			this.el.off("focusin", bound(this._bindStatus));
 			this.el.closest("form").off("submit", bound(this._onFormSubmit));

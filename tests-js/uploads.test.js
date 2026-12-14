@@ -253,6 +253,43 @@ test("a canceled multipart upload is paused and its incomplete file is removed",
     assert.strictEqual(w.lastAdapter().uploads.length, 1, "the next upload starts over");
 });
 
+/** A big file whose multipart upload failed and can be resumed: its ID is kept */
+const failedMultipart = async (w, name = "big.bin") => {
+    big(w, name);
+    item(w, name).find(".file-tile--file-upload").trigger("click");
+    w.lastAdapter().emit("multipartid", { id: "mp-1" });
+    w.lastAdapter().emit("error", { message: "" });
+    await w.settle();
+};
+
+test("removing a file with a resumable upload removes the incomplete upload", async () => {
+    const w = await setup({ options: { multipartThreshold: 10, uploadRetries: 0 } });
+    await failedMultipart(w);
+    assert.deepStrictEqual(deletes(w), [], "kept for the next attempt");
+
+    item(w, "big.bin").find(".file-tile--file-remove").trigger("click");
+
+    assert.deepStrictEqual(deletes(w), [{ method: "POST", action: "files_file_delete", query: { id: "mp-1" } }]);
+});
+
+test("discarding the selection removes the incomplete uploads", async () => {
+    const w = await setup({ options: { multipartThreshold: 10, uploadRetries: 0 } });
+    await failedMultipart(w);
+
+    w.root.find(".fuw-discard-btn").trigger("click");
+
+    assert.deepStrictEqual(deletes(w), [{ method: "POST", action: "files_file_delete", query: { id: "mp-1" } }]);
+});
+
+test("teardown removes the incomplete uploads", async () => {
+    const w = await setup({ options: { multipartThreshold: 10, uploadRetries: 0 } });
+    await failedMultipart(w);
+
+    w.mod.teardown();
+
+    assert.deepStrictEqual(deletes(w), [{ method: "POST", action: "files_file_delete", query: { id: "mp-1" } }]);
+});
+
 test("teardown stops the uploads", async () => {
     const w = await setup({ options: { multipartThreshold: 10, uploadConcurrency: 1 } });
     big(w, "a.bin");

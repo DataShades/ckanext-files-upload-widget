@@ -218,8 +218,16 @@ class Core {
     }
 
     teardown(this: Widget): void {
+        // `initialize` gave up: nothing was set up
+        if (!this.state) {
+            return;
+        }
+
         this._abortUploads();
-        this.state.items.forEach((item) => this._revokePreview(item));
+        this.state.items.forEach((item) => {
+            this._revokePreview(item);
+            this._discardIncompleteUpload(item);
+        });
         this.el.off("paste", bound(this._onPaste));
         this.el.off("focusin", bound(this._bindStatus));
         this.el.closest("form").off("submit", bound(this._onFormSubmit));

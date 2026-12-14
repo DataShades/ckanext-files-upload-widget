@@ -8,6 +8,7 @@ import { toggle } from "./dom";
 import { _ } from "./i18n";
 import * as notify from "./notify";
 import { TYPE, type FileDetails } from "./types";
+import { isIncompleteUpload } from "./utils";
 import * as views from "./views";
 import type { Widget } from "./widget";
 
@@ -77,7 +78,8 @@ export class GalleryPart {
             this._updateMediaSelection();
         }
 
-        files.forEach((file) => {
+        // incomplete uploads of big files are listed too, but can't be used
+        files.filter((file) => !isIncompleteUpload(file)).forEach((file) => {
             const item = $(views.mediaItem(file, this.options.instanceId!, this.viewContext));
 
             if (query) {
@@ -87,9 +89,10 @@ export class GalleryPart {
             this.mediaFilesContainer.append(item);
         });
 
+        // the offset of the next page counts every file the server returned
         this.galleryLoaded += files.length;
 
-        const isEmpty = this.galleryLoaded === 0;
+        const isEmpty = this.mediaFilesContainer.children().length === 0;
 
         toggle(this.mediaFilesContainer, !isEmpty);
         toggle(this.mediaFilesEmptyContainer, isEmpty);

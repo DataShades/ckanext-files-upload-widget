@@ -170,6 +170,11 @@ msgstr ""
 msgid "%(name)s is too large. The maximum size is %(size)s."
 msgstr ""
 
+#: ckanext/files_upload_widget/logic/validators.py:41
+#, python-format
+msgid "%(name)s is not uploaded completely."
+msgstr ""
+
 #: ckanext/files_upload_widget/templates/scheming/display_snippets/files_upload_widget.html:45
 msgid "File is not available"
 msgstr ""

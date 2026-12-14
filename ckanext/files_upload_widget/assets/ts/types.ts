@@ -43,6 +43,8 @@ export interface FileDetails {
     name: string;
     size: number;
     content_type: string;
+    /** `multipart` is set while the file is an incomplete multipart upload */
+    storage_data?: Record<string, unknown> | null;
 }
 
 export interface UploadEventDetail {
